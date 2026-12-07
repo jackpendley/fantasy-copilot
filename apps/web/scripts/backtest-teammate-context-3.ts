@@ -11,13 +11,20 @@
 //   FIT=1   ...   (exploration seasons: the opponent grid)
 //   DRY=1   ...   (test seasons: counts only)
 //   K_OPP=… S_OPP=… node … scripts/backtest-teammate-context-3.ts   (the one evaluation)
+//
+// SEASONS=boxscores (MODEL_CARD pre-registration 2026-12-07): the same on 2003-04 to 2009-10
+// from the box-score cache, with no game lines (environment off), and candidate 1R (returns
+// only: last season's games divide earlier games by their factor; tonight's factor as shipped).
+// CHECK=1 there reproduces #211's 2010-17 rows instead.
 
 import { existsSync, readFileSync } from "node:fs";
 import { parseSettings } from "@fantasy-copilot/espn";
 import type { ScoringMap } from "@fantasy-copilot/fantasy-core";
 import { impliedTeamTotal, type GameOdds } from "@fantasy-copilot/nba-data";
-import { FLOOR } from "../lib/nba/context";
+import { contextFactor, FLOOR } from "../lib/nba/context";
+import { perGameProjection } from "../lib/nba/projection";
 import {
+  asPlayer,
   mean,
   opponentFactor,
   playerGames,
@@ -27,10 +34,18 @@ import {
   type PlayerGame,
 } from "./teammate-context";
 
-/** Judged (end years): 2019-20 to 2024-25. Fitting: the exploration seasons. */
-const TEST = [2020, 2021, 2022, 2023, 2024, 2025];
+const BOX = process.env.SEASONS === "boxscores";
+/** Judged (end years): 2019-20 to 2024-25, or 2003-04 to 2009-10. Fitting: the exploration seasons. */
+const TEST = BOX
+  ? [2004, 2005, 2006, 2007, 2008, 2009, 2010]
+  : [2020, 2021, 2022, 2023, 2024, 2025];
+/** The box-score harness check: #211's 2010-17 rows. */
+const CHECK_BOX = [2011, 2012, 2013, 2014, 2015, 2016, 2017];
 const EXPLORE = [2018, 2019, 2026];
-const CACHE = new URL("../data/local/backtest/", import.meta.url);
+const CACHE = new URL(
+  BOX ? "../data/local/backtest-boxscores/" : "../data/local/backtest/",
+  import.meta.url,
+);
 const ENV_EXP = 0.75;
 const LEAGUE_MIN = 40;
 const DEF_K = 200;
@@ -63,8 +78,9 @@ function load(end: number, scoring: ScoringMap): Season {
       throw new Error(`${end}: rows don't pair at ${i}`);
   });
   const oddsFile = new URL(`odds-${end}.json`, CACHE);
+  // Box-score seasons: environment off (2003-10 have no lines; #211's 2010-17 rows had it off).
   const odds = new Map<number, GameOdds | null>(
-    existsSync(oddsFile)
+    !BOX && existsSync(oddsFile)
       ? Object.entries(
           JSON.parse(readFileSync(oddsFile, "utf8")) as Record<string, GameOdds | null>,
         ).map(([id, o]) => [Number(id), o])
@@ -132,6 +148,21 @@ function stack(s: Season, raw: number[]): number[] {
   return pre.map((x, i) => x * f[i]!);
 }
 
+/**
+ * Candidate 1R (returns only): his earlier games divided by their factor with last season's
+ * games in the windows (`withPrior`), tonight's factor without them (`shipped`).
+ */
+function predictReturns(shipped: PlayerGame, withPrior: PlayerGame) {
+  const full = withPrior.past.map((g) => {
+    const x = contextFactor(g.absent, withPrior.group);
+    return { fp: g.fp / x, min: g.min / x };
+  });
+  return (
+    perGameProjection(asPlayer(withPrior.prior, full)).fppg *
+    contextFactor(shipped.absent, shipped.group)
+  );
+}
+
 /** An opponent's regular above the floor is out tonight. */
 const oppOut = (r: PlayerGame) =>
   r.oppAbsent.some((a) => a.min10 >= REGULAR_MIN && a.share > FLOOR);
@@ -141,13 +172,15 @@ interface Rec {
   season: number;
   player: number;
   fp: number;
-  /** The shipped stack; test 1's candidate; test 2's; both changes. */
+  /** The shipped stack; test 1's candidate; 1R's; test 2's; both changes. */
   base: number;
   t1: number;
+  t1r: number;
   t2: number;
   both: number;
   /** Test 1 changes his raw projection; tonight's factor in particular. */
   affected1: boolean;
+  affected1r: boolean;
   tonight1: boolean;
   early: boolean;
   same1: boolean;
@@ -160,9 +193,11 @@ interface Rec {
 function recs(s: Season, end: number, k: number, same: number): Rec[] {
   const raw0 = s.rows.map(predict);
   const raw1 = s.prior.map(predict);
+  const raw1r = s.rows.map((r, i) => predictReturns(r, s.prior[i]!));
   const opp = s.rows.map((r) => opponentFactor(r.oppAbsent, r.group, k, same));
   const base = stack(s, raw0);
   const t1 = stack(s, raw1);
+  const t1r = stack(s, raw1r);
   const t2 = stack(
     s,
     raw0.map((x, i) => x * opp[i]!),
@@ -182,9 +217,11 @@ function recs(s: Season, end: number, k: number, same: number): Rec[] {
       fp: r.fp,
       base: base[i]!,
       t1: t1[i]!,
+      t1r: t1r[i]!,
       t2: t2[i]!,
       both: both[i]!,
       affected1: Math.abs(raw1[i]! - raw0[i]!) > 1e-9,
+      affected1r: Math.abs(raw1r[i]! - raw0[i]!) > 1e-9,
       tonight1: tonight,
       early: r.past.length < 10,
       same1: p.absent.some((a) => a.group === r.group) && tonight,
@@ -210,7 +247,7 @@ function judge(rs: Rec[], d: (r: Rec) => number) {
   return { n: rs.length, players: per.length, mean: m, lo: m - half, hi: m + half };
 }
 
-type Side = "t1" | "t2" | "both";
+type Side = "t1" | "t1r" | "t2" | "both";
 const abs = (c: Side) => (r: Rec) => Math.abs(r[c] - r.fp) - Math.abs(r.base - r.fp);
 const sq = (c: Side) => (r: Rec) => (r[c] - r.fp) ** 2 - (r.base - r.fp) ** 2;
 const sign = (x: number, d = 3) => `${x >= 0 ? "+" : ""}${x.toFixed(d)}`;
@@ -230,7 +267,7 @@ function main() {
     // Harness check: today vs the context model on 2019-25 must reproduce #208 (no layers) and
     // #211's described row (both layers), i.e. this harness's base against today's projection.
     const all: { fp: number; today: number; noLayer: number; base: number; key: string }[] = [];
-    for (const end of TEST) {
+    for (const end of BOX ? CHECK_BOX : TEST) {
       const s = load(end, scoring);
       const today = stack(
         s,
@@ -252,10 +289,14 @@ function main() {
       for (const x of all) by.set(x.key, [...(by.get(x.key) ?? []), d(x)]);
       return mean([...by.values()].map(mean));
     };
+    const layers = sign(per((x) => Math.abs(x.base - x.fp) - Math.abs(x.today - x.fp)));
+    if (BOX) {
+      console.log(`#211 2010-17 no layers: ${sign(per((x) => x.noLayer))} (recorded −0.010)`);
+      console.log(`#211 2010-17 defense only: ${layers} (recorded −0.012)`);
+      return;
+    }
     console.log(`#208 (no layers): ${sign(per((x) => x.noLayer))} (recorded −0.036)`);
-    console.log(
-      `#211 2019-25 both layers: ${sign(per((x) => Math.abs(x.base - x.fp) - Math.abs(x.today - x.fp)))} (recorded −0.045)`,
-    );
+    console.log(`#211 2019-25 both layers: ${layers} (recorded −0.045)`);
     return;
   }
 
@@ -306,13 +347,14 @@ function main() {
     for (const end of TEST) {
       const rs = all.filter((r) => r.season === end);
       console.log(
-        `${label(end)}: ${rs.length} player-games; test 1 affected ${rs.filter((r) => r.affected1).length} (tonight ${rs.filter((r) => r.tonight1).length}); test 2 affected ${rs.filter((r) => r.affected2).length} (star ${rs.filter((r) => r.oppStar).length})`,
+        `${label(end)}: ${rs.length} player-games; test 1 affected ${rs.filter((r) => r.affected1).length} (tonight ${rs.filter((r) => r.tonight1).length}); 1R ${rs.filter((r) => r.affected1r).length}; test 2 affected ${rs.filter((r) => r.affected2).length} (star ${rs.filter((r) => r.oppStar).length})`,
       );
     }
     const a1 = all.filter((r) => r.affected1).length;
+    const a1r = all.filter((r) => r.affected1r).length;
     const a2 = all.filter((r) => r.affected2).length;
     console.log(
-      `Test 1: ${a1}, gate ${a1 >= GATE_1 ? "met" : "NOT met"}. Test 2: ${a2}, gate ${a2 >= GATE_2 ? "met" : "NOT met"}.`,
+      `Test 1: ${a1}, gate ${a1 >= GATE_1 ? "met" : "NOT met"}. ${BOX ? `1R: ${a1r}, gate ${a1r >= GATE_1 ? "met" : "NOT met"}. ` : ""}Test 2: ${a2}, gate ${a2 >= GATE_2 ? "met" : "NOT met"}.`,
     );
     return;
   }
@@ -324,15 +366,19 @@ function main() {
     );
     return j;
   };
+  const seasons = BOX ? "2003-04 to 2009-10, defense" : "2019-20 to 2024-25, environment + defense";
   const test = (title: string, gate: number, rs: Rec[], c: Side) => {
     console.log(
-      `\n${title}\n\n| Comparison (2019-20 to 2024-25, environment + defense) | n (player-seasons) | Change − shipped | 95% CI |\n|---|---|---|---|`,
+      `\n${title}\n\n| Comparison (${seasons}) | n (player-seasons) | Change − shipped | 95% CI |\n|---|---|---|---|`,
     );
     if (rs.length < gate)
       return console.log(`Gate not met (${rs.length} < ${gate}); not evaluated.`);
     const one = row("1. Absolute error, affected player-games", rs, abs(c));
     if (one.hi >= 0) return console.log("\n1 not passed; 2 is not tested.");
-    row("2. Squared error, affected player-games", rs, sq(c));
+    const two = row("2. Squared error, affected player-games", rs, sq(c));
+    // Dec 7 pre-registration: both intervals below 0.
+    if (BOX)
+      console.log(`\n${two.hi < 0 ? "Passes" : "Does not pass"} (both intervals below 0 needed).`);
   };
   test(
     "Test 1: last season's games",
@@ -340,6 +386,13 @@ function main() {
     all.filter((r) => r.affected1),
     "t1",
   );
+  if (BOX)
+    test(
+      "1R: returns only",
+      GATE_1,
+      all.filter((r) => r.affected1r),
+      "t1r",
+    );
   test(
     `Test 2: opponents' absences (k ${k}, same ${same})`,
     GATE_2,
@@ -384,6 +437,16 @@ function main() {
       all.filter((r) => r.season === end && r.affected1),
       "t1",
     );
+  if (BOX) {
+    console.log("\nDescribed, 1R:");
+    describe("Every player-game", all, "t1r");
+    for (const end of TEST)
+      describe(
+        label(end),
+        all.filter((r) => r.season === end && r.affected1r),
+        "t1r",
+      );
+  }
   console.log("\nDescribed, test 2:");
   describe("Every player-game", all, "t2");
   describe(

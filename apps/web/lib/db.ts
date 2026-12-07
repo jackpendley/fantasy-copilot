@@ -10,8 +10,9 @@ export const dbConfigured = () => Boolean(process.env.DATABASE_URL);
 /**
  * Queries this server instance has sent (docs/COMPUTE.md §10): a scheduled job compares it
  * before and after to tell whether it woke Neon, whose compute bills by the minute awake.
+ * `lastAt` (ms) is when the latest was sent: work that can wait stores only soon after it.
  */
-export const dbUse = { queries: 0 };
+export const dbUse = { queries: 0, lastAt: 0 };
 
 /**
  * With DB_TRAFFIC_LOG=1: each query's result size (estimated from its JSON), by the start of its
@@ -48,6 +49,7 @@ export function db(): postgres.Sql {
         const strings = args[0] as TemplateStringsArray | undefined;
         if (!Array.isArray(strings) || !("raw" in strings)) return q;
         dbUse.queries++;
+        dbUse.lastAt = Date.now();
         if (log) {
           const label = strings[0]!.replace(/\s+/g, " ").trim().slice(0, 60);
           const then = q.then.bind(q);

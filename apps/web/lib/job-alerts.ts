@@ -48,7 +48,7 @@ export async function alertOnFailure(
   });
 }
 
-/** Nightly: delete log rows older than 60 days. */
+/** Nightly: delete log rows (and page-load measurements) older than 60 days. */
 export async function pruneLogs(): Promise<{ refreshLog: number; alertsSent: number }> {
   const logs = await db()`
     delete from refresh_log where ran_at < now() - ${`${KEEP_DAYS} days`}::interval returning id
@@ -56,5 +56,6 @@ export async function pruneLogs(): Promise<{ refreshLog: number; alertsSent: num
   const alerts = await db()`
     delete from alerts_sent where sent_at < now() - ${`${KEEP_DAYS} days`}::interval returning id
   `;
+  await db()`delete from web_vitals where at < now() - ${`${KEEP_DAYS} days`}::interval`;
   return { refreshLog: logs.length, alertsSent: alerts.length };
 }

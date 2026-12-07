@@ -7,6 +7,7 @@ import { CpuMeter, recordCpu } from "./cpu";
 import { minimalOn, saverOn } from "./cpu-saver";
 import { db, dbUse } from "./db";
 import { checkNeonUsage } from "./neon-usage";
+import { recordRunners, rollupCpu } from "./perf-history";
 import { alertOnFailure, pruneLogs } from "./job-alerts";
 import { fmtTip } from "./format";
 import { sendAlertOnce } from "./push";
@@ -578,6 +579,11 @@ export async function nightlyJob(): Promise<Record<string, unknown>> {
     const defense = await metered("defense", () => refreshDefense());
     // The database's usage this month: an alert as transfer or compute nears a limit.
     const neon = await metered("neon-usage", () => checkNeonUsage());
+    // Yesterday's background CPU and simulation runs, for Settings → Performance.
+    const history = await metered("perf-history", async () => ({
+      cpuDays: await rollupCpu(),
+      runnerDays: await recordRunners(),
+    }));
     const me = teams.find((t) => t.teamId === Number(process.env.ESPN_TEAM_ID));
     const result = {
       scoringPeriod,
@@ -595,6 +601,7 @@ export async function nightlyJob(): Promise<Record<string, unknown>> {
       transactions,
       defense,
       neon,
+      history,
       teammateReturns: returns,
       results,
       context,

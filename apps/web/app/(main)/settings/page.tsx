@@ -10,6 +10,7 @@ import { fmtDayTime } from "@/lib/format";
 import { DAILY_CPU_BUDGET_S } from "@/lib/nba/move-sim";
 import { BUDGET, FREE, onPace, periodEnd } from "@/lib/neon-budget";
 import { neonUsage } from "@/lib/neon-usage";
+import { storageSnapshot } from "@/lib/perf-history";
 import { triggerWaits, type JobTimes } from "@/lib/nba/job-timing";
 
 const fmtMin = (m: number | null) => (m == null ? "—" : m.toFixed(1));
@@ -98,24 +99,10 @@ async function computeUse() {
 /** Neon Free's storage limit (docs/DECISIONS.md ADR-010). */
 const STORAGE_LIMIT_BYTES = 0.5e9;
 
-/** The database's size and its largest tables (from the catalog: a few hundred bytes). */
+/** The database's size and its largest tables. */
 async function storageUse() {
   if (!dbConfigured()) return null;
-  const [[total], tables] = await Promise.all([
-    db()<{ bytes: number }[]>`select pg_database_size(current_database())::float8 as bytes`,
-    db()<{ name: string; bytes: number; rows: number }[]>`
-      select c.relname as name, pg_total_relation_size(c.oid)::float8 as bytes,
-        c.reltuples::float8 as rows
-      from pg_class c join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = 'public' and c.relkind = 'r'
-      order by pg_total_relation_size(c.oid) desc limit 8
-    `,
-  ]);
-  // Postgres's row estimate is -1 until it has sampled the table: unknown, not 0.
-  return {
-    bytes: total?.bytes ?? 0,
-    tables: tables.map((t) => ({ ...t, rows: t.rows < 0 ? null : t.rows })),
-  };
+  return storageSnapshot();
 }
 
 const fmtBytes = (b: number) =>

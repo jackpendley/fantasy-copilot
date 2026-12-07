@@ -10,7 +10,7 @@ const MERGED_CALENDAR_WEEK = 18; // calendar weeks 18 + 19 (Feb 15-28) are one m
 const DAY_MS = 86_400_000;
 const utcMidnight = (ymd: string) => Date.parse(`${ymd}T00:00:00Z`);
 
-const dateIn = (timeZone: string, at: Date | number) =>
+export const dateIn = (timeZone: string, at: Date | number) =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",

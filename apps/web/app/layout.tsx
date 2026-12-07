@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
@@ -42,6 +43,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           {children}
           <Toaster richColors position="top-center" />
         </ThemeProvider>
+        {/* Vercel Speed Insights (free tier): page speed by route, to check our own Web Vitals
+            against (ADR-071). Collects nothing until it's enabled for the project. */}
+        <SpeedInsights />
       </body>
     </html>
   );

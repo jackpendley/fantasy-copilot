@@ -5,6 +5,7 @@ import "server-only";
 // project-scoped key, Production only) and the project id the Vercel integration sets.
 
 import { usageAlerts, type NeonUsage } from "./neon-budget";
+import { recordUsageSample } from "./perf-history";
 import { sendAlertOnce } from "./push";
 
 export { usageAlerts, type NeonUsage };
@@ -50,13 +51,18 @@ function plausibleEnd(start?: string, end?: string): Date | null {
   return days > 0 && days <= 32 ? new Date(end) : null;
 }
 
-/** Push any usage alert due (each once per period and threshold); the totals, for the job log. */
+/**
+ * Push any usage alert due (each once per period and threshold) and keep this reading; the
+ * totals, for the job log.
+ */
 export async function checkNeonUsage(now = new Date()) {
   const u = await neonUsage();
   if (!u) return null;
   let alerts = 0;
   for (const a of usageAlerts(u, now))
     if (await sendAlertOnce(a.key, { title: a.title, body: a.body, url: "/settings" })) alerts++;
+  // Kept for Settings → Performance, with the database's size.
+  await recordUsageSample(u, now);
   return {
     transferGB: +(u.transferBytes / 1e9).toFixed(3),
     cuHours: +u.cuHours.toFixed(2),

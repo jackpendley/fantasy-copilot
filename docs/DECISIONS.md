@@ -65,6 +65,7 @@
 - **No blind retries:** ESPN has no idempotency key. On a lost response, the UI refreshes and shows what ESPN actually has.
   - **Nov 16:** a write waits 30 seconds for ESPN. With no answer (a timeout, a dropped connection) it returns `NO_RESPONSE` instead of throwing, so the attempt is audited like any other write; the page says the outcome is unknown and refreshes. Before, the route failed with a 500 and nothing was logged.
 - **Reads time out (Nov 16):** every ESPN and feed read gives up after 15 seconds (`READ_TIMEOUT_MS` in `packages/espn` and `packages/nba-data`), and the worker dispatch after 10. A request that hung held its page or job until Vercel's 300-second limit.
+  - **Dec 7:** one exception. PBP Stats sends a whole season at once (2–3 MB), and every 4 AM nightly read hit the 15 seconds from Nov 18, so the player cards' PBP numbers stopped updating. That read now waits 60 seconds; only the nightly and the card's background fill make it. Last season's numbers are final, so they're read once, not every night.
 - **Unverified:** whether ESPN accepts changes for future days. Football rejects non-current periods (`TRAN_INVALID_SCORINGPERIOD_NOT_CURRENT`). The UI surfaces ESPN's code if so.
 
 ## ADR-010: plain Postgres (Neon free) + an external scheduler; supersedes ADR-003 (2026-10-19)

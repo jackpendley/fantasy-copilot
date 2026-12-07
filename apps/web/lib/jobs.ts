@@ -26,7 +26,7 @@ import { refreshDefense } from "./nba/defense";
 import { buildDayBoard } from "./nba/day";
 import { collectMarketData, recordFinished, snapshotDarko, type Snapshot } from "./nba/market-data";
 import { holdLineups, lineupsHeld, storeLineups } from "./nba/lineup-log";
-import { contextDue, refreshContext } from "./nba/context-run";
+import { contextDue, refreshContext, shadowFor } from "./nba/context-run";
 import { queueLockJob, rosterWatch, simRosterCheck, workerEnabled } from "./nba/outlook-refresh";
 import { statusEventsFrom } from "./nba/news";
 import { holdStatusEvents, statusHeld, storeStatusEvents } from "./nba/status-log";
@@ -462,14 +462,24 @@ async function gamedayRun(now: Date, m: CpuMeter): Promise<Record<string, unknow
  * The context-aware projection's nightly data (ADR-069), from this season's recorded games and
  * the league's player pool (rostered and free players, for positions and names).
  */
-async function contextStep(ymd: string, league?: Awaited<ReturnType<typeof loadLeague>>) {
+async function contextStep(
+  ymd: string,
+  league?: Awaited<ReturnType<typeof loadLeague>>,
+  fetchPrior = false,
+) {
   const sp = Math.min(Math.max(scoringPeriodForDate(ymd), 1), LAST_SCORING_PERIOD);
   const data = league ?? (await loadLeague(sp, ymd));
   const free = await loadFreeAgents(sp).catch(() => []);
+  // The shadow test's last-season games are fetched by the nightly only (MODEL_CARD, Dec 7).
   const r = await refreshContext(
     data.games,
     [...data.ahead.teams.flatMap((t) => t.roster), ...free.map((f) => f.player)],
     sp,
+    {
+      season: Number(process.env.ESPN_SEASON || 2027),
+      scoring: data.settings.scoring,
+      fetchPrior,
+    },
   );
   // The league as loaded carries the old context: pages and the simulations reload it.
   forgetResponses();
@@ -528,7 +538,7 @@ export async function nightlyJob(): Promise<Record<string, unknown>> {
     });
     // Who was out of every team-game this season and each team's regulars now (ADR-069), after
     // last night's box scores and before the simulations read the league.
-    const context = await metered("context", () => contextStep(gameDate()));
+    const context = await metered("context", () => contextStep(gameDate(), undefined, true));
     // A job left running by runners that went quiet is closed first (the new one replaces it).
     if (workerEnabled()) await metered("quiet-jobs", () => closeQuietJobs());
     // The season simulations: on the GitHub Actions worker when it's set up (the Outlook and
@@ -613,6 +623,14 @@ async function collectToday(snapshot: Snapshot, darko = false): Promise<Record<s
     players: new Map(players.map((p) => [p.id, p])),
     scoring: data.settings.scoring,
     sp,
+    // The context model's shadow test, logged only (MODEL_CARD, Dec 7).
+    shadow: await shadowFor({
+      injuries: data.injuries,
+      lineups: data.lineups,
+      officialOut: officialOut(date),
+      players,
+      today: sp,
+    }).catch(() => undefined),
   });
   const snap = darko ? await snapshotDarko(players) : {};
   // Injury statuses and estimated returns, twice a day even without the 5-minute job.

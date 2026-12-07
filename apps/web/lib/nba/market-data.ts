@@ -60,6 +60,14 @@ export interface ProjectionContext {
   sp: number;
   /** Opponent defense by position; loaded here when not given. */
   defense?: DefenseTable | null;
+  /**
+   * The context model's shadow test (MODEL_CARD, Dec 7): a player's three candidates against
+   * `opponent` (pro team id), logged beside the projection and used by nothing else.
+   */
+  shadow?: (
+    p: RosterPlayer,
+    opponent: number,
+  ) => { prior: RosterPlayer | null; returns: RosterPlayer | null; opp: number } | null;
 }
 
 /**
@@ -217,6 +225,7 @@ async function storeProjections(
     const props = byPlayer.get(p.id) ?? [];
     // Who's out of his team tonight (the context-aware projection), and his projection without it.
     const context = factorOn(p, ctx.sp);
+    const shadow = ctx.shadow?.(p, home ? g.awayProTeamId : g.homeProTeamId) ?? null;
     rows.push({
       game_id: g.gameId,
       player_id: p.id,
@@ -232,6 +241,16 @@ async function storeProjections(
         matchup,
       vegas_fppg: vegasProjection(props, p.projection?.stats, base, ctx.scoring)?.fppg ?? null,
       espn_fppg: p.projection?.avg ?? null,
+      prior_fppg: shadow?.prior
+        ? perGameProjection(shadow.prior, ctx.sp).fppg *
+          env *
+          matchup *
+          factorOn(shadow.prior, ctx.sp)
+        : null,
+      returns_fppg: shadow?.returns
+        ? perGameProjection(shadow.returns, ctx.sp).fppg * env * matchup * context
+        : null,
+      opp_factor: shadow?.opp ?? null,
     });
   }
   if (!rows.length) return;
@@ -247,6 +266,9 @@ async function storeProjections(
     "context_free_fppg",
     "vegas_fppg",
     "espn_fppg",
+    "prior_fppg",
+    "returns_fppg",
+    "opp_factor",
   ] as const;
   await (snapshot === "close"
     ? db()`
@@ -254,7 +276,9 @@ async function storeProjections(
         on conflict (game_id, player_id, snapshot) do update set
           captured_at = excluded.captured_at, model_fppg = excluded.model_fppg,
           matchup_factor = excluded.matchup_factor, context_factor = excluded.context_factor,
-          context_free_fppg = excluded.context_free_fppg, vegas_fppg = excluded.vegas_fppg
+          context_free_fppg = excluded.context_free_fppg, vegas_fppg = excluded.vegas_fppg,
+          prior_fppg = excluded.prior_fppg, returns_fppg = excluded.returns_fppg,
+          opp_factor = excluded.opp_factor
       `
     : db()`insert into pregame_projections ${db()(rows, ...cols)} on conflict do nothing`);
 }

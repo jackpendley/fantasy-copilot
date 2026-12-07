@@ -17,6 +17,11 @@ const g = (
   espn,
   darko,
   actual,
+  contextFree: null,
+  contextFactor: null,
+  prior: null,
+  returns: null,
+  opp: null,
 });
 
 describe("bestProjection", () => {

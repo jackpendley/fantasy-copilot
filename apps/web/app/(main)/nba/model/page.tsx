@@ -8,6 +8,7 @@ import {
   type SourceAccuracy,
 } from "@/lib/nba/accuracy";
 import { gameDate } from "@/lib/nba/calendar";
+import { CHECK_DAY, CHECK_END, type Interval } from "@/lib/nba/context-check";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,13 @@ const LABEL: Record<SourceAccuracy["source"], string> = {
 const cell = (w: { games: number; mae: number | null }) =>
   w.mae == null ? "—" : `${w.mae.toFixed(2)} (${w.games.toLocaleString("en-US")})`;
 
+const signed = (x: number, d = 3) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(d)}`;
+/** "−0.012 [−0.030, +0.006] (4,210 games, 310 players)" */
+const interval = (i: Interval | null) =>
+  i
+    ? `${signed(i.mean)} [${signed(i.lo)}, ${signed(i.hi)}] (${i.games.toLocaleString("en-US")} games, ${i.players} players)`
+    : "—";
+
 /** Pre-registered tests and where they stand (details in docs/MODEL_CARD.md). */
 const TESTS = [
   ["15-game blend toward this season", "Shipped (baseline)"],
@@ -32,7 +40,15 @@ const TESTS = [
   ["Minutes × rate for players ESPN didn't project", "Shipped: held-out −0.463 FP/game"],
   ["Opponent defense per stat", "Not shipped: held-out +0.004 FP/game (worse)"],
   ["Teammate absences (boost, then minutes)", "Not shipped: worse even in exploration"],
-  ["DARKO in the blend", "Collecting: judged on logged games (below)"],
+  [
+    "Teammate absences by impact (context model)",
+    "Shipped: held-out −0.014 FP/game (2010-17); forward check Jan 15 (below)",
+  ],
+  [
+    "Context model: last season's games; returns only; opponents' absences",
+    "Not shipped: failed on 2003-10 (squared error worse); shadow test on this season",
+  ],
+  ["DARKO in the blend", "Judged nightly on logged games (below)"],
   [
     "Win probability: variance model",
     "Did not ship (Brier 0.0831 vs 0.0778); recalibration after week 13",
@@ -48,6 +64,7 @@ export default async function ModelPage() {
     blendSetting(),
     darkoSetting(),
   ]);
+  const ctx = accuracy.context;
   const e = blend?.evaluation ?? null;
   const d = darko?.evaluation ?? null;
   return (
@@ -72,7 +89,7 @@ export default async function ModelPage() {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {accuracy.map((a) => (
+              {accuracy.sources.map((a) => (
                 <tr key={a.source}>
                   <td className="px-3 py-2.5 font-medium">{LABEL[a.source]}</td>
                   <td className="px-3 py-2.5 text-right">{cell(a.last7)}</td>
@@ -127,6 +144,49 @@ export default async function ModelPage() {
               : "Waiting for the first nightly check."}
           </Callout>
         )}
+      </section>
+
+      <section className="space-y-1.5">
+        <SectionTitle aside={ctx?.final ? "Judged" : "Interim: decides nothing"}>
+          Who&apos;s-missing model: forward check
+        </SectionTitle>
+        <div className="divide-y overflow-hidden rounded-xl border bg-card text-sm">
+          {[
+            ["Model − without it (the test)", interval(ctx?.comparison ?? null)],
+            ["Games with a teammate boost", interval(ctx?.described.factorAbove1 ?? null)],
+            [
+              "Games changed only by earlier games",
+              interval(ctx?.described.deinflationOnly ?? null),
+            ],
+            [
+              "Average signed miss: with → without",
+              ctx?.described.signed.model != null && ctx.described.signed.contextFree != null
+                ? `${signed(ctx.described.signed.model, 2)} → ${signed(ctx.described.signed.contextFree, 2)}`
+                : "—",
+            ],
+          ].map(([name, value]) => (
+            <div key={name} className="flex items-baseline justify-between gap-3 px-3 py-2.5">
+              <span className="font-medium">{name}</span>
+              <span className="text-right text-xs tabular-nums text-muted-foreground">{value}</span>
+            </div>
+          ))}
+        </div>
+        <p className="px-1 text-xs text-muted-foreground">
+          Each player&apos;s average of |projection − actual| with the model minus without it, over
+          games from {ctx?.start ?? "the first day it was attached"} to {CHECK_END}; it passes if
+          the whole 95% interval is below 0.{" "}
+          {ctx?.final
+            ? "This is the registered result."
+            : `Judged once on ${CHECK_DAY}; until then this is an interim read, and the model isn't pulled mid-season either way.`}
+        </p>
+        <p className="px-1 text-xs text-muted-foreground">
+          Shadow test (logged, not used; looks on {CHECK_DAY} and after the season):{" "}
+          {ctx?.shadow.from
+            ? `since ${ctx.shadow.from}, last season's games changed ${ctx.shadow.prior.toLocaleString("en-US")} projections, returns only ${ctx.shadow.returns.toLocaleString("en-US")}; `
+            : "last season's games are still being fetched; "}
+          opponents&apos; absences changed {(ctx?.shadow.opp ?? 0).toLocaleString("en-US")}. Results
+          stay hidden until each look.
+        </p>
       </section>
 
       <section className="space-y-1.5">

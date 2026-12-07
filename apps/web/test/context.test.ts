@@ -8,7 +8,10 @@ import {
   factorOn,
   outUntilFor,
   pastAdjustments,
+  opponentFactor,
+  priorOnTeam,
   regularsNow,
+  shadowCandidates,
   skippedToday,
   withContext,
   type Appearance,
@@ -301,5 +304,58 @@ describe("the context-aware projection in production", () => {
       { name: "Big Back", reason: "1 game this season; needs 5" },
       { name: "New Guy", reason: "no game for his team this season" },
     ]);
+  });
+
+  it("logs the shadow test's candidates without changing the player (MODEL_CARD, Dec 7)", () => {
+    const opponentStar = { player: 9, share: 0.4, group: "C", min10: 30, name: "Opp Star" };
+    const shipped: ContextPayload = {
+      asOf: 20,
+      adj: { "2": [[105, 6, 1.5, 10, 11]] },
+      regulars: { "18": regulars, "3": [opponentStar] },
+    };
+    // With last season's games, a long-absent big (player 8) is a regular, and the past
+    // adjustments change.
+    const shadow: ContextPayload = {
+      asOf: 20,
+      adj: { "2": [[105, 6, 1.6, 12, 12]] },
+      regulars: {
+        "18": [...regulars, { player: 8, share: 0.3, group: "C", min10: 28, name: "Test Big" }],
+      },
+    };
+    const out = new Set([8, 9]);
+    const outUntil = (id: number) => (out.has(id) ? espnOut(30) : null);
+    const p = withContext([player()], shipped, outUntil, 20)[0]!;
+    const input = { shipped, outShipped: outUntil, shadow, outShadow: outUntil, today: 20 };
+    const c = shadowCandidates(p, { ...input, opponent: 3 });
+    // 1: the shadow's adjustments and regulars (the big out, his group: 2 × (0.3 − 0.1)).
+    expect(c.prior!.context?.adj).toEqual([[105, 6, 1.6, 12, 12]]);
+    expect(factorOn(c.prior!, 20)).toBeCloseTo(1 + 0.75 * 0.4);
+    // 1R: the shadow's adjustments with tonight's factor as shipped (nobody it counts is out).
+    expect(c.returns!.context?.adj).toEqual([[105, 6, 1.6, 12, 12]]);
+    expect(factorOn(c.returns!, 20)).toBe(1);
+    // 2: the opponent's star out, k −0.10, same group weighted 1.
+    expect(c.opp).toBeCloseTo(1 - 0.1 * 0.3);
+    expect(opponentFactor([], "C")).toBe(1);
+    // The player as shipped is untouched; a team with nobody out gives 1; no shadow, no 1 or 1R.
+    expect(p.context?.adj).toEqual([[105, 6, 1.5, 10, 11]]);
+    expect(shadowCandidates(p, { ...input, opponent: 4 }).opp).toBe(1);
+    const early = shadowCandidates(p, { ...input, shadow: null, opponent: 3 });
+    expect([early.prior, early.returns]).toEqual([null, null]);
+  });
+
+  it("keeps last season's games only for the team a player is on now", () => {
+    const g = (team: string, n: number) => ({ side: `${n}:${team}`, team, t: n, fp: 10, min: 20 });
+    const prior = new Map([
+      [1, [g("AAA", 1), g("BBB", 2)]],
+      [2, [g("AAA", 1)]],
+      [3, [g("AAA", 1)]],
+    ]);
+    // Player 1 moved to BBB, player 2 to CCC, player 3 is a free agent.
+    const teams = new Map<number, string | null>([
+      [1, "BBB"],
+      [2, "CCC"],
+      [3, null],
+    ]);
+    expect(priorOnTeam(prior, (id) => teams.get(id))).toEqual(new Map([[1, [g("BBB", 2)]]]));
   });
 });

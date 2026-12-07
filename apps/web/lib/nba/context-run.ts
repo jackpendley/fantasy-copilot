@@ -6,6 +6,7 @@ import "server-only";
 // to players as they load the league (lib/nba/data.ts).
 
 import type { ProGame, RosterPlayer } from "@fantasy-copilot/espn";
+import type { ScoringMap } from "@fantasy-copilot/fantasy-core";
 import { dbConfigured, db } from "../db";
 import { pack, unpack } from "../gz";
 import { readSinceNightly } from "../nightly-fresh";
@@ -13,14 +14,23 @@ import { readView, viewStamp, writeView } from "../view-cache";
 import {
   absencesByGame,
   othersNow,
+  outUntilFor,
   pastAdjustments,
+  priorOnTeam,
   regularsNow,
+  shadowCandidates,
   type Appearance,
   type ContextPayload,
 } from "./context";
+import { refreshPrior, storedPrior } from "./context-prior";
 import { groupOf } from "./teammate-return";
 
 const KEY = "context";
+/**
+ * The shadow test's context (MODEL_CARD, Dec 7): the same with last season's games in the
+ * windows, stored once every needed player's are fetched. Logged beside the projection only.
+ */
+const SHADOW_KEY = "context-shadow";
 /**
  * Whether players carry the context (pages, jobs, the simulations). The nightly computes it
  * either way, so the stored one can be checked before it's switched on: on only once the
@@ -38,15 +48,13 @@ const STALE_MS = 26 * 3600_000;
  */
 const MISSING_OK = 0.02;
 
+type Logs = Map<number, (Appearance & { game: number; sp: number })[]>;
+
 /**
- * Compute the context from this season's recorded games before `today` (scoring period); null
- * while too many finished games aren't recorded yet.
+ * This season's recorded games before `today` (scoring period), per player; null while too many
+ * finished games aren't recorded yet.
  */
-export async function computeContext(
-  games: ProGame[],
-  pool: RosterPlayer[],
-  today: number,
-): Promise<ContextPayload | null> {
+async function recordedLogs(games: ProGame[], today: number): Promise<Logs | null> {
   const past = games.filter((g) => g.scoringPeriodId < today);
   const byId = new Map(past.map((g) => [g.gameId, g]));
   const rows = past.length
@@ -60,7 +68,7 @@ export async function computeContext(
     : [];
   const recorded = new Set(rows.map((r) => Number(r.game_id)));
   if (past.filter((g) => !recorded.has(g.gameId)).length > MISSING_OK * past.length) return null;
-  const logs = new Map<number, (Appearance & { game: number; sp: number })[]>();
+  const logs: Logs = new Map();
   for (const r of rows) {
     const g = byId.get(Number(r.game_id))!;
     const list = logs.get(r.player_id) ?? [];
@@ -76,7 +84,19 @@ export async function computeContext(
     logs.set(r.player_id, list);
   }
   for (const list of logs.values()) list.sort((a, b) => a.t - b.t);
+  return logs;
+}
 
+/**
+ * The context from the recorded games: past games' factors, each team's regulars now, and (for
+ * the card) its other players. With `prior` (the shadow test), windows reach into last season.
+ */
+function contextOf(
+  logs: Logs,
+  pool: RosterPlayer[],
+  today: number,
+  prior?: ReadonlyMap<number, readonly Appearance[]>,
+): ContextPayload {
   const players = new Map(pool.map((p) => [p.id, p]));
   const group = (id: number) => {
     const p = players.get(id);
@@ -84,28 +104,75 @@ export async function computeContext(
   };
   const sp = new Map([...logs.values()].flat().map((g) => [g.game, g.sp]));
   const adj: ContextPayload["adj"] = {};
-  for (const [id, list] of pastAdjustments(logs, absencesByGame(logs, group), group))
+  for (const [id, list] of pastAdjustments(logs, absencesByGame(logs, group, prior), group))
     adj[id] = list.map((a) => [a.game, sp.get(a.game)!, a.factor, a.fp, a.min]);
   const regulars: ContextPayload["regulars"] = {};
-  const now = regularsNow(logs, group, Date.now());
+  const now = regularsNow(logs, group, Date.now(), prior);
   for (const [team, regs] of now)
     regulars[team] = regs.map((r) => ({ ...r, name: players.get(r.player)?.name ?? "" }));
+  if (prior) return { asOf: today, adj, regulars };
   const others = Object.fromEntries(othersNow(logs, now, Date.now()));
   return { asOf: today, adj, regulars, others };
 }
 
-/** Recompute and store the context; returns counts for the job log. */
-export async function refreshContext(games: ProGame[], pool: RosterPlayer[], today: number) {
+/**
+ * Recompute and store the context; returns counts for the job log. Then the shadow test's
+ * (MODEL_CARD, Dec 7): with `fetchPrior` (the nightly), last season's games are fetched first for
+ * players who don't have them yet; the shadow context is stored once every player has them.
+ */
+export async function refreshContext(
+  games: ProGame[],
+  pool: RosterPlayer[],
+  today: number,
+  shadow: { season: number; scoring: ScoringMap; fetchPrior: boolean },
+) {
   const t0 = performance.now();
-  const value = await computeContext(games, pool, today);
-  if (!value) return { waiting: "finished games not recorded yet" };
+  const logs = await recordedLogs(games, today);
+  if (!logs) return { waiting: "finished games not recorded yet" };
+  const value = contextOf(logs, pool, today);
   await writeView(KEY, String(today), { gz: pack(value) }, performance.now() - t0);
   cached = null;
   return {
     players: Object.keys(value.adj).length,
     adjustedGames: Object.values(value.adj).reduce((a, l) => a + l.length, 0),
     teams: Object.keys(value.regulars).length,
+    // Logged only: a failure here leaves the shipped context as stored.
+    shadow: await refreshShadow(logs, pool, today, shadow).catch((e: Error) => ({
+      error: e.message,
+    })),
   };
+}
+
+async function refreshShadow(
+  logs: Logs,
+  pool: RosterPlayer[],
+  today: number,
+  shadow: { season: number; scoring: ScoringMap; fetchPrior: boolean },
+) {
+  const ids = [...new Set([...logs.keys(), ...pool.map((p) => p.id)])];
+  const fetched = shadow.fetchPrior ? await refreshPrior(ids, shadow.season, shadow.scoring) : null;
+  const { prior, complete } = await storedPrior(ids, shadow.season);
+  // Once it has started, a player new to the pool waits a night for his games.
+  if (!complete && !(await viewStamp(SHADOW_KEY))) return { ...fetched, complete };
+  const t0 = performance.now();
+  // His team now: ESPN's roster (0 is a free agent), else his latest game this season.
+  const teamNow = new Map(pool.map((p) => [p.id, p.proTeamId ? String(p.proTeamId) : null]));
+  const own = priorOnTeam(prior, (id) =>
+    teamNow.has(id) ? teamNow.get(id) : logs.get(id)?.at(-1)?.team,
+  );
+  const value = contextOf(logs, pool, today, own);
+  await writeView(SHADOW_KEY, String(today), { gz: pack(value) }, performance.now() - t0);
+  return { ...fetched, complete, regulars: Object.values(value.regulars).flat().length };
+}
+
+/**
+ * The shadow test's stored context (null before every player's last season is fetched), read by
+ * the pregame snapshot once a day.
+ */
+export async function storedShadow(): Promise<ContextPayload | null> {
+  if (!dbConfigured()) return null;
+  const v = await readView<{ gz: string }>(SHADOW_KEY).catch(() => null);
+  return v ? unpack<ContextPayload>(v.value.gz) : null;
 }
 
 let cached: { at: number; value: Promise<ContextPayload | null>; empty?: boolean } | null = null;
@@ -125,6 +192,19 @@ export function storedContext(): Promise<ContextPayload | null> {
     .then((value) => ((entry.empty = !value), value));
   cached = entry;
   return entry.value;
+}
+
+/**
+ * The shadow test's candidates for the pregame log (MODEL_CARD, Dec 7), with statuses as the
+ * shipped context reads them; undefined without a stored context.
+ */
+export async function shadowFor(input: Parameters<typeof outUntilFor>[1]) {
+  const [shipped, shadow] = await Promise.all([storedContext(), storedShadow()]);
+  if (!shipped) return undefined;
+  const outShipped = outUntilFor(shipped, input);
+  const outShadow = shadow ? outUntilFor(shadow, input) : () => null;
+  return (p: RosterPlayer, opponent: number) =>
+    shadowCandidates(p, { shipped, outShipped, shadow, outShadow, opponent, today: input.today });
 }
 
 /** The day this instance last checked whether the stored context is due (one look a day). */

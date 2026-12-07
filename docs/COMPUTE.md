@@ -436,7 +436,13 @@ Not yet cut, small this early in the season and measured with the traffic log be
   - **Nightly:** reads the season's played rows once (game, player, team, FP, minutes: about 1 MB at season's end) and writes one gzipped `view_cache` row.
   - **Instances:** each reads that row once per nightly run (`readSinceNightly`).
   - **Gameday:** one freshness check per instance a day, inside a run that has loaded the league.
+  - **The shadow test (Dec 7, MODEL_CARD):**
+    - **Nightly:** last season's game logs come from ESPN, not the database: at most 300 a night, about 15 s, each player once (about 550 in all, so two nights).
+    - **Per context run:** one read of the stored logs (`context-prior`, gzipped). While some are being fetched, one more write. Once they're complete, one more `view_cache` write (`context-shadow`).
+    - **Pregame snapshot:** one read of `context-shadow` a day, inside a run that is already awake.
+    - **Gameday:** a context computed by the gameday fallback reads `context-prior` once.
 - **Settings' "Who played" card:** two aggregate queries per page view.
+- **The Model page's forward check:** computed from the rows the accuracy table already reads (three more columns), so it adds no query.
 
 ## 11. Tiered simulation jobs (plan 4c)
 

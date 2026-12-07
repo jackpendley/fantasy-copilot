@@ -8,6 +8,7 @@ import "server-only";
 import { fantasyPoints, withDerived, type ScoringMap } from "@fantasy-copilot/fantasy-core";
 import { db, dbConfigured } from "@/lib/db";
 import { readSinceNightly } from "@/lib/nightly-fresh";
+import { contextCheck, type ContextCheck } from "./context-check";
 import { evaluateProps, type EvalRow, type PropsEvaluation } from "./props-eval";
 
 export interface ScoredGame {
@@ -19,6 +20,13 @@ export interface ScoredGame {
   /** DARKO's latest projection captured before tip (within 2 days), scored; null without scoring. */
   darko: number | null;
   actual: number;
+  /** The context model's forward check (MODEL_CARD): the projection without it, its factor. */
+  contextFree: number | null;
+  contextFactor: number | null;
+  /** The Dec 7 shadow test's candidates (logged only). */
+  prior: number | null;
+  returns: number | null;
+  opp: number | null;
 }
 
 /** Every logged pregame projection with its result (games actually played). */
@@ -32,10 +40,16 @@ export async function scoredGames(scoring?: ScoringMap): Promise<ScoredGame[]> {
       espn_fppg: number | null;
       darko_line: Record<string, number> | null;
       fp: number;
+      context_free_fppg: number | null;
+      context_factor: number | null;
+      prior_fppg: number | null;
+      returns_fppg: number | null;
+      opp_factor: number | null;
     }[]
   >`
     select p.player_id, to_char(p.tip at time zone 'America/New_York', 'YYYY-MM-DD') as day,
-      p.model_fppg, p.vegas_fppg, p.espn_fppg, r.fp,
+      p.model_fppg, p.vegas_fppg, p.espn_fppg, r.fp, p.context_free_fppg, p.context_factor,
+      p.prior_fppg, p.returns_fppg, p.opp_factor,
       (select s.payload->'perGame' from projection_snapshots s
         where s.source = 'darko' and s.player_id = p.player_id and s.captured_at < p.tip
           and s.as_of >= (p.tip at time zone 'America/New_York')::date - 2
@@ -52,6 +66,11 @@ export async function scoredGames(scoring?: ScoringMap): Promise<ScoredGame[]> {
     espn: r.espn_fppg,
     darko: scoring && r.darko_line ? fantasyPoints(withDerived(r.darko_line), scoring) : null,
     actual: r.fp,
+    contextFree: r.context_free_fppg,
+    contextFactor: r.context_factor,
+    prior: r.prior_fppg,
+    returns: r.returns_fppg,
+    opp: r.opp_factor,
   }));
 }
 
@@ -204,18 +223,29 @@ export function accuracyBySource(
   );
 }
 
-let accuracyCache: { at: number; value: SourceAccuracy[] } | null = null;
+let accuracyCache: {
+  at: number;
+  value: { sources: SourceAccuracy[]; context: ContextCheck | null };
+} | null = null;
 
-/** accuracyBySource over everything logged, cached for 30 minutes (empty without a database). */
-export async function currentAccuracy(today: string): Promise<SourceAccuracy[]> {
-  if (!dbConfigured()) return [];
+/**
+ * accuracyBySource over everything logged, and the context model's forward check from the same
+ * rows, cached for 30 minutes (empty without a database).
+ */
+export async function currentAccuracy(
+  today: string,
+): Promise<{ sources: SourceAccuracy[]; context: ContextCheck | null }> {
+  if (!dbConfigured()) return { sources: [], context: null };
   if (accuracyCache && Date.now() - accuracyCache.at < CACHE_MS) return accuracyCache.value;
   const [games, blend, darko] = await Promise.all([scoredGames(), blendSetting(), darkoSetting()]);
   // DARKO is scored nightly (it needs the league's scoring), so its row comes from that check.
-  const value = [
-    ...accuracyBySource(games, blend?.weight ?? 0, today),
-    ...(darko ? [darko.accuracy] : []),
-  ];
+  const value = {
+    sources: [
+      ...accuracyBySource(games, blend?.weight ?? 0, today),
+      ...(darko ? [darko.accuracy] : []),
+    ],
+    context: contextCheck(games, today),
+  };
   accuracyCache = { at: Date.now(), value };
   return value;
 }

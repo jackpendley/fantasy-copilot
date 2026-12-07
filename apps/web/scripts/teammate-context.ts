@@ -16,9 +16,7 @@ import { fantasyPoints, withDerived, type ScoringMap } from "@fantasy-copilot/fa
 import type { GameLogEntry } from "@fantasy-copilot/nba-data";
 import {
   absencesByGame,
-  CAP,
   contextFactor,
-  FLOOR,
   REGULAR_MIN,
   type Absent,
   type Appearance,
@@ -243,25 +241,8 @@ export function predict(r: PlayerGame) {
   return perGameProjection(asPlayer(r.prior, full)).fppg * contextFactor(r.absent, r.group);
 }
 
-/**
- * Opponents' absences (MODEL_CARD, Nov 20): 1 + k × min(cap, Σ over the opponent's regulars
- * out of max(0, share − floor) × (`same` in his position group, else 1)). Its k may be
- * negative (a missing star can slow the game down).
- */
-export function opponentFactor(
-  absent: readonly Absent[],
-  group: string | null,
-  k: number,
-  same: number,
-) {
-  const sum = absent.reduce(
-    (t, a) =>
-      t +
-      (a.min10 >= REGULAR_MIN ? Math.max(0, a.share - FLOOR) * (a.group === group ? same : 1) : 0),
-    0,
-  );
-  return 1 + k * Math.min(CAP, sum);
-}
+/** Opponents' absences (MODEL_CARD, Nov 20), shared with production's shadow test. */
+export { opponentFactor } from "../lib/nba/context";
 
 /** Mean of per-player-season mean differences, with a normal 95% interval. */
 export function judge(

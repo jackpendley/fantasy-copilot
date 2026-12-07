@@ -76,6 +76,46 @@ export function contextFactor(absent: readonly Absent[], group: string | null): 
 }
 
 /**
+ * Opponents' absences (MODEL_CARD, Nov 20; candidate 2 of the Dec 7 shadow test, not used by the
+ * projection): 1 + k × min(cap, Σ over the opponent's regulars out of max(0, share − floor) ×
+ * (`same` in his position group, else 1)). Frozen at k −0.10, same 1 on the exploration seasons.
+ */
+export const K_OPP = -0.1;
+export const S_OPP = 1;
+export function opponentFactor(
+  absent: readonly Absent[],
+  group: string | null,
+  k = K_OPP,
+  same = S_OPP,
+): number {
+  const sum = absent.reduce(
+    (t, a) =>
+      t +
+      (a.min10 >= REGULAR_MIN ? Math.max(0, a.share - FLOOR) * (a.group === group ? same : 1) : 0),
+    0,
+  );
+  return 1 + k * Math.min(CAP, sum);
+}
+
+/**
+ * Last season's games for the shadow test, kept only for the team each player is on now (ESPN's
+ * roster; `teamNow` null drops him), so a player who moved isn't a regular of his old team. The
+ * backtest got the same from his later games (MODEL_CARD, Dec 7). Pure.
+ */
+export function priorOnTeam(
+  prior: ReadonlyMap<number, readonly Appearance[]>,
+  teamNow: (player: number) => string | null | undefined,
+): Map<number, Appearance[]> {
+  const out = new Map<number, Appearance[]>();
+  for (const [id, gs] of prior) {
+    const team = teamNow(id);
+    const own = team ? gs.filter((g) => g.team === team) : [];
+    if (own.length) out.set(id, own);
+  }
+  return out;
+}
+
+/**
  * A player's games before a moment, for a team's window: with `prior` (last season's games),
  * his last 10 of them for this team come first, so a player with few games this season (back
  * from injury, or not back yet) is measured on last season's. Without it, this season's only.
@@ -443,4 +483,34 @@ export function withContext<T extends RosterPlayer>(
       ? { ...p, context: { adj, days, ...(skipped.length ? { skipped } : {}) } }
       : p;
   });
+}
+
+/**
+ * The Dec 7 shadow test's candidates for one player (MODEL_CARD; logged beside the projection,
+ * used by nothing else). `shadow`: the context computed with last season's games in the windows
+ * (null until every needed player's are fetched). 1, `prior`: the player as that context would
+ * have him. 1R, `returns`: its divided earlier games with tonight's factor as shipped. 2, `opp`:
+ * the opponents' absences factor from the shipped context's regulars of `opponent`. Pure.
+ */
+export function shadowCandidates<T extends RosterPlayer>(
+  p: T,
+  input: {
+    shipped: ContextPayload;
+    outShipped: (player: number) => OutStatus | null;
+    shadow: ContextPayload | null;
+    outShadow: (player: number) => OutStatus | null;
+    opponent: number;
+    today: number;
+  },
+): { prior: T | null; returns: T | null; opp: number } {
+  const { shadow, today } = input;
+  const bare = { ...p, context: undefined };
+  const prior = shadow ? withContext([bare], shadow, input.outShadow, today)[0]! : null;
+  const returns = shadow
+    ? { ...p, context: { adj: shadow.adj[p.id] ?? [], days: p.context?.days ?? [] } }
+    : null;
+  const out = (input.shipped.regulars[String(input.opponent)] ?? [])
+    .filter((r) => (input.outShipped(r.player)?.until ?? 0) > today)
+    .map((r) => ({ share: r.share, idx: 1, group: r.group, min10: r.min10 }));
+  return { prior, returns, opp: opponentFactor(out, groupOf(p)) };
 }

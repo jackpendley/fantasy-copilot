@@ -1037,6 +1037,17 @@
   - **The card names each teammate with what says he's out**, e.g. "+0%: Duncan Robinson out, ESPN estimates back Nov 27". A 0% effect is still listed (Jack: a complete report).
   - **"Not counted":** teammates ESPN rules out who don't move the factor, with why: under 20 minutes a game, 10% or less of the team's points, fewer than 5 games this season, or no game for the team yet. The context stores each team's other players for this (`others`).
   - **Defense:** the card shows the player-games behind the opponent factor (`DefenseSetting.games`), since early in the season the 200-game shrinkage keeps factors near 1.
+- **Amended Dec 7 (a shadow test; no model change):** three candidates are logged beside each pregame projection and used by nothing else (MODEL_CARD, pre-registration 2026-12-07; migration 0036):
+  - `prior_fppg`: last season's games in the windows;
+  - `returns_fppg`: those games used only to divide earlier games;
+  - `opp_factor`: opponents' absences.
+  - **How it runs:**
+    - The nightly context step fetches each player's last-season game log once (`lib/nba/context-prior.ts`).
+    - Once every player's are in, it stores a second context (`context-shadow`). Only last season's games for the team a player is on now count (ESPN's roster, `priorOnTeam`), so a player who moved isn't a regular of his old team.
+    - A failure in the shadow part leaves the shipped context as stored.
+    - The pregame snapshot computes the candidates with the same statuses as the model (`shadowCandidates` in `lib/nba/context.ts`).
+  - **What decides:** the looks on Jan 15 and after Apr 20, 2027. Their 2003-10 replication passed none of the three.
+  - **The Model page** shows the forward check as an interim read (it decides nothing before Jan 15), and only the candidates' counts until each look.
 
 ## ADR-070: simulation runners on arm64, staying until the work is done (2026-11-19)
 

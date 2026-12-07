@@ -1728,22 +1728,26 @@ One evaluation (`K_OPP=-0.1 S_OPP=1`, after 465f9df).
 ### A. Replication on 2003-04 to 2009-10 (box-score seasons)
 
 **Data:**
+
 - Seasons by end year: 2004–2010, with priors 2002-03 to 2008-09.
 - Source: `data/local/backtest-boxscores/` (`scripts/fetch-history-boxscores.ts`). No game-level comparison of any model has used these seasons.
 - Positions: `positions-{season}.json`.
 - ESPN has no game lines for them, so **environment is off on both sides**. Defense is learned day by day per side, as #211.
 
 **Affected player-games:**
+
 - 1 and 1R: the candidate's raw projection differs from the shipped one.
 - 2: an opponent's regular above the floor is out.
 
 **Gates (`DRY=1`, counts only):** 1 and 1R need 10,000 affected player-games; 2 needs 20,000.
 
 **Comparisons, per candidate, fixed sequence, each at 95%:** per player-season, the mean of candidate − shipped; the mean of those, with a normal interval.
+
 1. Absolute error, affected player-games.
 2. Squared error, affected player-games.
 
 **Described, not tested:**
+
 - every player-game, and by season;
 - for 1: tonight's factor changes, only earlier games change, the first 10 games, same position group tonight;
 - for 2: an opposing star out, an opposing regular in his group out;
@@ -1760,6 +1764,7 @@ One evaluation (`K_OPP=-0.1 S_OPP=1`, after 465f9df).
 ### B. Shadow test on 2026-27 (production, logged before tip)
 
 **What runs:** production computes each candidate every day but uses none of them.
+
 - Each pregame snapshot (`pregame_projections`) logs, next to `model_fppg`, at the same moment and with the same environment and matchup:
   - `prior_fppg` (1);
   - `returns_fppg` (1R);
@@ -1767,16 +1772,19 @@ One evaluation (`K_OPP=-0.1 S_OPP=1`, after 465f9df).
 - Statuses are the real ones at the snapshot, as for the shipped model: NBA.com inactive > official report Out > ESPN.
 
 **Last season's games in production:** a nightly step fetches each player's 2025-26 game log from ESPN, at most once per player. The team for each game comes from the 2025-26 schedule.
+
 - **Who:** every player with a game this season, plus every player in the league's pool.
 - **Window start:** the first pregame snapshot after every such player has been fetched. The date is reported. Before it, 1 and 1R would run on partial priors, so those rows aren't judged.
 
 **Data:** snapshot `pregame` rows with a result in `game_results`. Players: those the snapshot logs (rostered, plus logged free agents).
 
 **Affected player-games:**
+
 - 1 and 1R: the candidate differs from `model_fppg` by more than 0.001 FP.
 - 2: `opp_factor` ≠ 1.
 
 **Two looks, 97.5% intervals at each,** so the two together stay at 95%:
+
 - **Look 1:** games through Jan 14, 2027, judged Jan 15 with the context model's forward check.
 - **Look 2,** only for a candidate that didn't pass look 1: games through the regular season's last day, judged once after Apr 20, 2027.
 
@@ -1785,23 +1793,27 @@ One evaluation (`K_OPP=-0.1 S_OPP=1`, after 465f9df).
 **Comparisons, per candidate, fixed sequence:** as in A (absolute error, then squared error, on affected player-games), on per-player means.
 
 **Described, not tested:**
+
 - every logged player-game;
 - signed errors;
 - for 1: games where tonight's factor changes;
 - for 2: an opposing star out.
 
 **Power, disclosed before any data:**
+
 - The Nov 20 gains were 0.003–0.010 FP a game.
 - At about 120 logged player-games a day, look 1 can only find effects several times larger. Even the full season likely can't confirm gains that small.
 - So "not separable from 0" is the likely outcome at both looks. What the shadow adds even then is whether production's direction and size match the backtests, with real pregame statuses.
 
 **Consequence (Jack, Dec 7):**
+
 - **A candidate passes B at look 1:** it ships for the rest of 2026-27, in its own PR with an ADR-069 amendment.
 - **It passes at look 2:** it ships for 2027-28, with the between-seasons refit.
 - **No pass:** it doesn't ship. The card keeps saying who isn't counted and why (#220).
 - **Either way,** Jack is told with A's result and the described rows.
 
 **Order:**
+
 1. This is pushed first.
 2. Then A's harness check, `DRY=1` (counts only) and one evaluation, recorded.
 3. Then B's production code. No 2026-27 outcome is computed for any candidate before look 1.

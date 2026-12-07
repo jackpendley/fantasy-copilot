@@ -98,9 +98,16 @@ export interface PbpPlayer {
 
 type PbpRow = Record<string, string | number | null>;
 
+/**
+ * PBP Stats sends a whole season at once (2-3 MB, 3-10 s from a laptop, more at 4 AM). Only
+ * the nightly and the card's background fill read it, so it gets longer than a page's 15 s
+ * (every 4 AM read timed out at 15 s from Nov 18).
+ */
+const PBP_TIMEOUT_MS = 60_000;
+
 async function pbpTotals(season: number): Promise<PbpRow[]> {
   const url = `https://api.pbpstats.com/get-totals/nba?Season=${seasonLabel(season)}&SeasonType=Regular%2BSeason&Type=Player`;
-  const res = await SLOW(url, { signal: readTimeout() });
+  const res = await SLOW(url, { signal: AbortSignal.timeout(PBP_TIMEOUT_MS) });
   if (!res.ok) return [];
   const data = (await res.json()) as { multi_row_table_data?: PbpRow[] };
   return data.multi_row_table_data ?? [];
@@ -141,6 +148,8 @@ function pbpRow(r: PbpRow): PbpPlayer & { name: string; team: string; stats: Pbp
 export async function refreshPbpPlayers(seasons: number[]): Promise<Record<number, number>> {
   const out: Record<number, number> = {};
   for (const season of seasons) {
+    // Past seasons are final: read once, then only this season (the first) each night.
+    if (season !== seasons[0] && (await storedSeason(season))) continue;
     const rows = (await pbpTotals(season)).map(pbpRow).filter((r) => r.nbaId > 0);
     if (!rows.length) continue;
     await db().begin(async (sql) => {
@@ -169,6 +178,13 @@ export async function refreshPbpPlayers(seasons: number[]): Promise<Record<numbe
   return out;
 }
 
+async function storedSeason(season: number) {
+  const [row] = await db()<{ n: number }[]>`
+    select count(*)::int as n from pbp_players where season = ${season} and stats is not null
+  `;
+  return (row?.n ?? 0) > 0;
+}
+
 const distKey = (season: number) => `pbp-distributions-${season}`;
 
 interface StoredDistributions {
@@ -189,10 +205,7 @@ let filling: Promise<unknown> | null = null;
  */
 export async function ensurePbpPlayers(seasons: number[]) {
   if (!dbConfigured() || filling) return;
-  const [row] = await db()<{ n: number }[]>`
-    select count(*)::int as n from pbp_players where season = ${seasons[0]!} and stats is not null
-  `;
-  if ((row?.n ?? 0) > 0) return;
+  if (await storedSeason(seasons[0]!)) return;
   filling = refreshPbpPlayers(seasons).finally(() => {
     filling = null;
   });

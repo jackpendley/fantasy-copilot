@@ -1094,3 +1094,17 @@
   - **Left as is:**
     - the random draws (13%), since a different formula changes the numbers;
     - re-solving only the teams whose players' points changed. The golden test caught that it changes results with fit streaming, because `restand` (the standing lineup after a stream) isn't always what a full solve gives, though its comment says it is. A full solve after each change re-syncs it. That's a model detail of the pre-registered fit streaming, kept as tested.
+
+## ADR-071: performance history and Settings → Performance (2026-12-07)
+
+- **Why:** Jack (Dec 7) wants to see the app's performance and the database's usage over time, color-coded. Settings only showed live snapshots, and their sources are pruned: `sim_jobs` after 2 days, `cpu_log` after 30, `refresh_log` after 60. Storage, awake hours and page speed had no history at all. The pbp-players failure (#223) ran for weeks before anyone saw the streak.
+- **Kept** (migration 0037), each written from a job that already has the database awake, so keeping it never wakes Neon:
+  - `usage_samples`: Neon's cumulative CU-hours, transfer and awake hours with the database's size and largest tables, whenever the nightly and pregame read Neon's API. Backfilled with the CU-hours and GB of the last 60 days of `refresh_log`.
+  - `sim_job_history`: each job's timings, copied as the nightly prunes it.
+  - `cpu_daily`: background Vercel CPU per day and source, from `cpu_log`. Backfilled with its last 30 days.
+  - `runner_daily`: the simulation workflow's runs per day by outcome, and the longest, from GitHub's API with the dispatch token (it can read Actions).
+  - `web_vitals`: page loads as the browser measured them (TTFB, FCP, LCP, INP, CLS), kept 60 days.
+- **Page speed, two ways** (Jack: "use both to validate the data"):
+  - **Our own:** `components/web-vitals.tsx` sends a page's measurements once, as the tab is hidden. `/api/vitals` holds them per server instance and stores them within 4 minutes of that instance's last query, or after 15 minutes of holding (`lib/vitals.ts`).
+  - **Vercel Speed Insights** on its free tier (included with Pro and Hobby). It collects only after Jack enables it for the project.
+- **Not in the app:** Vercel's own usage and bill. Jack chose a link to Vercel → Usage over a new token.

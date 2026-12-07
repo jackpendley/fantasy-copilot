@@ -22,6 +22,7 @@ const {
   storeBuiltJob,
 } = await import("@/lib/nba/sim-jobs");
 const { writeView } = await import("@/lib/view-cache");
+const { rollupCpu } = await import("@/lib/perf-history");
 const { claimTask, enqueueTask, finishTask, pruneTasks } = await import("@/lib/nba/worker-tasks");
 const { pack } = await import("@/lib/gz");
 
@@ -99,7 +100,8 @@ function chunkResult(chunk: number) {
 describe.skipIf(!url)("the worker queue (Postgres)", () => {
   beforeEach(async () => {
     await db()`truncate sim_jobs, sim_groups, sim_chunks, sim_move_sums, sim_posts, worker_tasks,
-      job_locks, cpu_log, move_results, view_cache, outlook_runs restart identity`;
+      job_locks, cpu_log, move_results, view_cache, outlook_runs, sim_job_history, cpu_daily
+      restart identity`;
   });
   afterAll(async () => {
     await db().end();
@@ -300,6 +302,51 @@ describe.skipIf(!url)("the worker queue (Postgres)", () => {
     const [chunks] = await db()`select count(*)::int as n from sim_chunks`;
     const [groups] = await db()`select count(*)::int as n from sim_groups`;
     expect([chunks!.n, groups!.n]).toEqual([0, 2]);
+    // Its timings are kept (Settings → Performance).
+    const kept = await db()`select id, status from sim_job_history`;
+    expect(kept.map((r) => [Number(r.id), r.status])).toEqual([[stale, "superseded"]]);
+  });
+
+  it("totals whole days' background CPU per source, again without double counting", async () => {
+    const at = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000);
+    await db()`insert into cpu_log ${db()([
+      {
+        ran_at: at(1),
+        source: "gameday",
+        cpu_ms: 400,
+        steps: db().json({}),
+        detail: db().json({}),
+      },
+      {
+        ran_at: at(1),
+        source: "gameday",
+        cpu_ms: 300,
+        steps: db().json({}),
+        detail: db().json({ held: { runs: 2, ms: 50 } }),
+      },
+      {
+        ran_at: at(2),
+        source: "nightly",
+        cpu_ms: 2000,
+        steps: db().json({}),
+        detail: db().json({}),
+      },
+      // Today's isn't whole yet.
+      {
+        ran_at: new Date(),
+        source: "gameday",
+        cpu_ms: 999,
+        steps: db().json({}),
+        detail: db().json({}),
+      },
+    ] as never)}`;
+    await rollupCpu();
+    await rollupCpu();
+    const rows = await db()`select source, runs, cpu_ms from cpu_daily order by day desc`;
+    expect(rows.map((r) => [r.source, r.runs, Number(r.cpu_ms)])).toEqual([
+      ["gameday", 4, 750],
+      ["nightly", 1, 2000],
+    ]);
   });
 
   it("prunes finished tasks after two days, never live ones", async () => {

@@ -1023,9 +1023,19 @@ export async function addJobCpu(jobId: number, since: NodeJS.CpuUsage): Promise<
  */
 export async function pruneSimJobs(): Promise<number> {
   if (!dbConfigured()) return 0;
+  // Their timings are kept (Settings → Performance) as they go.
   const rows = await db()`
-    delete from sim_jobs where created_at < now() - interval '2 days'
-      and id <> coalesce((select max(id) from sim_jobs where status = 'done' and not asked_only), 0)
+    with gone as (
+      delete from sim_jobs where created_at < now() - interval '2 days'
+        and id <> coalesce((select max(id) from sim_jobs where status = 'done' and not asked_only), 0)
+      returning id, created_at, status, trigger, read_at, started_at, outlook_at, done_at,
+        n_moves, asked_only, vercel_cpu_ms
+    )
+    insert into sim_job_history
+      select id, created_at, status, trigger, read_at, started_at, outlook_at, done_at, n_moves,
+        asked_only, vercel_cpu_ms
+      from gone
+    on conflict (id) do nothing
     returning id
   `;
   // CPU measurements are kept for 30 days (Vercel's window).

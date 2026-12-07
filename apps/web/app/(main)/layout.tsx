@@ -2,6 +2,7 @@ import { PlayerCardProvider } from "@/components/fc/player-card";
 import { HomeScreenCheck } from "@/components/home-screen-check";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { BottomNav, SiteHeader } from "@/components/site-header";
+import { WebVitals } from "@/components/web-vitals";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
         {children}
       </main>
       <BottomNav />
+      <WebVitals />
     </PlayerCardProvider>
   );
 }

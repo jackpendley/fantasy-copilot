@@ -1108,3 +1108,7 @@
   - **Our own:** `components/web-vitals.tsx` sends a page's measurements once, as the tab is hidden. `/api/vitals` holds them per server instance and stores them within 4 minutes of that instance's last query, or after 15 minutes of holding (`lib/vitals.ts`).
   - **Vercel Speed Insights** on its free tier (included with Pro and Hobby). It collects only after Jack enables it for the project.
 - **Not in the app:** Vercel's own usage and bill. Jack chose a link to Vercel → Usage over a new token.
+- **The page** (Dec 7): Settings gets tabs, General and Performance (`/settings/performance`, 7, 30 or 90 days).
+  - **Tiles:** Neon's pace against the budget and Free, the database's size, trigger to all checks, failed simulation runs, page LCP and TTFB. Each is rated good, watch or act by icon, word and color (`lib/perf-series.ts`: budgets, the 85% alert, the 20-minute target, Web Vitals' thresholds).
+  - **Charts:** database compute and transfer per whole day colored by rating, the month so far against the budget and alert lines, awake hours, size, simulation speed by trigger, runners by outcome, background CPU, page speed by route, and a grid of every logged job's days (red for a failure, tap for why).
+  - Each chart has "Show numbers". Every series is aggregated in SQL (`lib/perf-metrics.ts`).

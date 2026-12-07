@@ -1878,6 +1878,11 @@ Jack (Dec 7) asked to re-evaluate the shipped changes now. The Model page shows 
 - **No decision is taken from an interim read.** The model isn't pulled mid-season (Jack, Nov 17).
 - **Window start, made exact:** the first day the context was attached to a logged projection, i.e. a row where `model_fppg` differs from `context_free_fppg`. This is the registered "first nightly with the season's box scores".
 - **B's candidates:** the page shows only their counts until each look.
+- **First interim read (Dec 7, after #226 deployed):** window from 2026-11-20. Model − without it: +0.011 [−0.017, +0.038] (1,894 games, 355 players).
+  - Games with a boost: +0.022 [−0.045, +0.089] (987).
+  - Changed only by earlier games: −0.008 [−0.035, +0.019] (728).
+  - Signed error: −0.13 with the model, −0.30 without.
+  - Not separable from 0, and not a result.
 
 ## Draft-day projection accuracy (baseline for the projection-model work; method set 2026-11-06)
 

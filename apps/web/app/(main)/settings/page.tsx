@@ -3,7 +3,6 @@ import { ChevronRight } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PushSettings } from "@/components/push-settings";
 import { DraftRankingsUpload } from "@/components/draft-rankings-upload";
-import { PageHeader } from "@/components/fc/bits";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { db, dbConfigured } from "@/lib/db";
 import { fmtDayTime } from "@/lib/format";
@@ -157,8 +156,6 @@ export default async function SettingsPage() {
   const cpuTotal = ["move-sim", "outlook-sim", "trade-sim"].reduce((a, j) => a + cpuOf(j).month, 0);
   return (
     <>
-      <PageHeader title="Settings" />
-
       <Link
         href="/nba/model"
         className="flex items-center justify-between rounded-xl border bg-card px-4 py-3 text-sm hover:bg-muted/50"

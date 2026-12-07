@@ -1818,6 +1818,58 @@ One evaluation (`K_OPP=-0.1 S_OPP=1`, after 465f9df).
 2. Then A's harness check, `DRY=1` (counts only) and one evaluation, recorded.
 3. Then B's production code. No 2026-27 outcome is computed for any candidate before look 1.
 
+### Result A (2026-12-07): none of the three passes on 2003-10
+
+One evaluation (`SEASONS=boxscores K_OPP=-0.1 S_OPP=1`, pre-registration merged at 7ed425c).
+
+- **Harness check (before it):** −0.010 and −0.012, as recorded for #211's 2010-17 rows. The 2019-25 check still gives −0.036 and −0.045.
+- **`DRY=1`:** 21,728 to 22,638 player-games a season, 156,721 in all. Affected: test 1 **85,983**, 1R **84,910**, test 2 **65,548**. Every gate is met.
+
+| Comparison (2003-04 to 2009-10, defense on both sides, no environment) | n (player-seasons) | Change − shipped | 95% CI           |
+| ---------------------------------------------------------------------- | ------------------ | ---------------- | ---------------- |
+| **1. Last season's games:** 1. absolute error, affected                | 85,983 (1,609)     | +0.000           | [−0.003, +0.004] |
+| **1R. Returns only:** 1. absolute error, affected                      | 84,910 (1,606)     | −0.006           | [−0.009, −0.002] |
+| 1R: 2. squared error, affected                                         | 84,910 (1,606)     | **+0.142**       | [+0.044, +0.240] |
+| **2. Opponents' absences:** 1. absolute error, affected                | 65,548 (2,987)     | −0.004           | [−0.006, −0.003] |
+| 2: 2. squared error, affected                                          | 65,548 (2,987)     | **+0.078**       | [+0.045, +0.111] |
+
+**None passes:**
+
+- 1 fails comparison 1, so 2 isn't tested.
+- 1R and 2 pass comparison 1 but get worse on comparison 2, with the whole interval above 0.
+
+**Described, not tested** (MAE: change − shipped, 95% CI; signed error shipped → change):
+
+| Games                                    | n       | MAE                                                    | Signed        |
+| ---------------------------------------- | ------- | ------------------------------------------------------ | ------------- |
+| 1, every player-game                     | 156,721 | +0.000 [−0.002, +0.002]                                | −0.15 → −0.16 |
+| 1, tonight's factor changes              | 50,753  | +0.010 [+0.004, +0.017]                                | −0.11 → −0.07 |
+| 1, only earlier games change (returns)   | 53,950  | −0.018 [−0.026, −0.010]                                | −0.17 → −0.25 |
+| 1, his first 10 games                    | 7,061   | +0.030 [+0.013, +0.046]                                | +0.30 → +0.59 |
+| 1, same position group tonight           | 32,485  | +0.012 [+0.004, +0.020]                                | −0.36 → −0.31 |
+| 1 by season, 2003-04 … 2009-10           | 8–15k   | −0.004, +0.002, −0.001, −0.004, +0.015, +0.001, −0.006 | —             |
+| 1R, every player-game                    | 156,721 | −0.001 [−0.003, +0.000]                                | −0.15 → −0.20 |
+| 1R by season                             | 8–15k   | −0.010, +0.003, +0.003, −0.003, −0.011, −0.008, −0.008 | —             |
+| 2, every player-game                     | 156,721 | −0.002 [−0.002, −0.001]                                | −0.15 → −0.19 |
+| 2, an opposing star out                  | 24,135  | −0.009 [−0.012, −0.005]                                | −0.54 → −0.73 |
+| 2, an opposing regular in his group out  | 28,469  | −0.005 [−0.007, −0.003]                                | −0.44 → −0.56 |
+| 2 by season                              | 7–11k   | −0.008, −0.006, −0.006, −0.004, −0.002, −0.004, −0.003 | —             |
+| Both changes together, every player-game | 156,721 | −0.001 [−0.004, +0.001]                                | −0.15 → −0.20 |
+
+**Reading:**
+
+- **The same pattern as Nov 20, in a different era.** Every gain on absolute error comes with projections moved down: the signed error gets more negative, and squared error gets worse.
+  - **Why this happens:** fantasy points are skewed right, so a lower projection lands nearer the typical game and cuts absolute error. It also misses the big games by more. That's a shift, not better information about who plays more.
+  - **Squared error,** now required, catches it.
+- **The boosts don't help in either era.** For players like Duren, tonight's factor from last season's games is worse:
+  - 2003-10: +0.010, and +0.012 in the same position group;
+  - 2019-25: +0.005 and +0.008.
+  - And it's clearly worse in a player's first 10 games (+0.030).
+- **The returns improve absolute error in both eras** (2003-10 −0.018; 2019-25 −0.010), but as a shift down: −0.17 → −0.25.
+- **Opponents' absences:** with no game lines to absorb them, the effect is about the size it was on 2019-25 (opposing star out: −0.009 here, −0.004 there). It is again a shift: −0.54 → −0.73.
+
+**Consequence:** as registered, A ships nothing by itself. B, the shadow test on 2026-27, still runs and decides, with A reported alongside.
+
 ### Interim reads of the context model's forward check (amendment, 2026-12-07)
 
 Jack (Dec 7) asked to re-evaluate the shipped changes now. The Model page shows the forward check's comparison as games accumulate, labeled interim.

@@ -9,6 +9,7 @@ import {
   outUntilFor,
   pastAdjustments,
   opponentFactor,
+  priorOnTeam,
   regularsNow,
   shadowCandidates,
   skippedToday,
@@ -340,5 +341,21 @@ describe("the context-aware projection in production", () => {
     expect(shadowCandidates(p, { ...input, opponent: 4 }).opp).toBe(1);
     const early = shadowCandidates(p, { ...input, shadow: null, opponent: 3 });
     expect([early.prior, early.returns]).toEqual([null, null]);
+  });
+
+  it("keeps last season's games only for the team a player is on now", () => {
+    const g = (team: string, n: number) => ({ side: `${n}:${team}`, team, t: n, fp: 10, min: 20 });
+    const prior = new Map([
+      [1, [g("AAA", 1), g("BBB", 2)]],
+      [2, [g("AAA", 1)]],
+      [3, [g("AAA", 1)]],
+    ]);
+    // Player 1 moved to BBB, player 2 to CCC, player 3 is a free agent.
+    const teams = new Map<number, string | null>([
+      [1, "BBB"],
+      [2, "CCC"],
+      [3, null],
+    ]);
+    expect(priorOnTeam(prior, (id) => teams.get(id))).toEqual(new Map([[1, [g("BBB", 2)]]]));
   });
 });

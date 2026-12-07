@@ -16,6 +16,7 @@ import {
   othersNow,
   outUntilFor,
   pastAdjustments,
+  priorOnTeam,
   regularsNow,
   shadowCandidates,
   type Appearance,
@@ -131,25 +132,37 @@ export async function refreshContext(
   const value = contextOf(logs, pool, today);
   await writeView(KEY, String(today), { gz: pack(value) }, performance.now() - t0);
   cached = null;
-  const ids = [...new Set([...logs.keys(), ...pool.map((p) => p.id)])];
-  const fetched = shadow.fetchPrior
-    ? await refreshPrior(ids, shadow.season, shadow.scoring).catch((e: Error) => ({
-        error: e.message,
-      }))
-    : null;
-  const { prior, complete } = await storedPrior(ids, shadow.season);
-  // Once it has started, a player new to the pool waits a night for his games.
-  if (complete || (await viewStamp(SHADOW_KEY))) {
-    const t1 = performance.now();
-    const value = contextOf(logs, pool, today, prior);
-    await writeView(SHADOW_KEY, String(today), { gz: pack(value) }, performance.now() - t1);
-  }
   return {
     players: Object.keys(value.adj).length,
     adjustedGames: Object.values(value.adj).reduce((a, l) => a + l.length, 0),
     teams: Object.keys(value.regulars).length,
-    shadow: { ...fetched, complete },
+    // Logged only: a failure here leaves the shipped context as stored.
+    shadow: await refreshShadow(logs, pool, today, shadow).catch((e: Error) => ({
+      error: e.message,
+    })),
   };
+}
+
+async function refreshShadow(
+  logs: Logs,
+  pool: RosterPlayer[],
+  today: number,
+  shadow: { season: number; scoring: ScoringMap; fetchPrior: boolean },
+) {
+  const ids = [...new Set([...logs.keys(), ...pool.map((p) => p.id)])];
+  const fetched = shadow.fetchPrior ? await refreshPrior(ids, shadow.season, shadow.scoring) : null;
+  const { prior, complete } = await storedPrior(ids, shadow.season);
+  // Once it has started, a player new to the pool waits a night for his games.
+  if (!complete && !(await viewStamp(SHADOW_KEY))) return { ...fetched, complete };
+  const t0 = performance.now();
+  // His team now: ESPN's roster (0 is a free agent), else his latest game this season.
+  const teamNow = new Map(pool.map((p) => [p.id, p.proTeamId ? String(p.proTeamId) : null]));
+  const own = priorOnTeam(prior, (id) =>
+    teamNow.has(id) ? teamNow.get(id) : logs.get(id)?.at(-1)?.team,
+  );
+  const value = contextOf(logs, pool, today, own);
+  await writeView(SHADOW_KEY, String(today), { gz: pack(value) }, performance.now() - t0);
+  return { ...fetched, complete, regulars: Object.values(value.regulars).flat().length };
 }
 
 /**

@@ -1043,7 +1043,8 @@
   - `opp_factor`: opponents' absences.
   - **How it runs:**
     - The nightly context step fetches each player's last-season game log once (`lib/nba/context-prior.ts`).
-    - Once every player's are in, it stores a second context (`context-shadow`).
+    - Once every player's are in, it stores a second context (`context-shadow`). Only last season's games for the team a player is on now count (ESPN's roster, `priorOnTeam`), so a player who moved isn't a regular of his old team.
+    - A failure in the shadow part leaves the shipped context as stored.
     - The pregame snapshot computes the candidates with the same statuses as the model (`shadowCandidates` in `lib/nba/context.ts`).
   - **What decides:** the looks on Jan 15 and after Apr 20, 2027. Their 2003-10 replication passed none of the three.
   - **The Model page** shows the forward check as an interim read (it decides nothing before Jan 15), and only the candidates' counts until each look.

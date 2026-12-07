@@ -98,6 +98,24 @@ export function opponentFactor(
 }
 
 /**
+ * Last season's games for the shadow test, kept only for the team each player is on now (ESPN's
+ * roster; `teamNow` null drops him), so a player who moved isn't a regular of his old team. The
+ * backtest got the same from his later games (MODEL_CARD, Dec 7). Pure.
+ */
+export function priorOnTeam(
+  prior: ReadonlyMap<number, readonly Appearance[]>,
+  teamNow: (player: number) => string | null | undefined,
+): Map<number, Appearance[]> {
+  const out = new Map<number, Appearance[]>();
+  for (const [id, gs] of prior) {
+    const team = teamNow(id);
+    const own = team ? gs.filter((g) => g.team === team) : [];
+    if (own.length) out.set(id, own);
+  }
+  return out;
+}
+
+/**
  * A player's games before a moment, for a team's window: with `prior` (last season's games),
  * his last 10 of them for this team come first, so a player with few games this season (back
  * from injury, or not back yet) is measured on last season's. Without it, this season's only.

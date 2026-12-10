@@ -5,6 +5,7 @@ import "server-only";
 import { fetchLeague, parseFreeAgents, playerIdsFilter } from "@fantasy-copilot/espn";
 import { fetchGameLog } from "@fantasy-copilot/nba-data";
 import { espnConfig } from "@/lib/env";
+import { memoFetch } from "@/lib/fetch-memo";
 import { LAST_SCORING_PERIOD, scoringPeriodForDate, gameDate } from "./calendar";
 import { loadFreeAgents, loadLeague } from "./data";
 import type { PoolPlayer } from "./trends";
@@ -80,7 +81,16 @@ export async function loadSearchIndex(now = new Date()): Promise<SearchPlayer[]>
  * The game log is this season's; before a player has a regular-season game it falls back to
  * last season, and says so.
  */
+// A player's game log, reused for a minute: his page and its card both read it, and a card
+// is often opened again (a finished game's line also shows from the scoreboard, player-card.ts).
+const LOG_FETCH = memoFetch(60_000);
+
+export const gameLog = (id: number, season: number) => fetchGameLog(id, season, LOG_FETCH);
+
 export async function loadPlayer(id: number, now = new Date()) {
+  const season = Number(process.env.ESPN_SEASON || 2027);
+  // His log doesn't depend on the pool: both are read at once.
+  const logRead = gameLog(id, season).catch(() => []);
   const { sp, data, freeAgents, pool } = await loadPlayerPool(now);
   let entry = pool.find((e) => e.player.id === id) ?? null;
   if (!entry && !process.env.ESPN_LEAGUE_FILE) {
@@ -100,11 +110,10 @@ export async function loadPlayer(id: number, now = new Date()) {
   }
   if (!entry) return null;
 
-  const season = Number(process.env.ESPN_SEASON || 2027);
-  let log = await fetchGameLog(id, season).catch(() => []);
+  let log = await logRead;
   let logSeason = season;
   if (!log.some((g) => g.part === "regular")) {
-    const prev = await fetchGameLog(id, season - 1).catch(() => []);
+    const prev = await gameLog(id, season - 1).catch(() => []);
     if (prev.length) {
       log = prev;
       logSeason = season - 1;

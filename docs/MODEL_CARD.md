@@ -1983,6 +1983,116 @@ Mean (median in brackets). "Same" means a counted absence in his position group.
 
 **Limit:** the logs hold only games played. DNPs are invisible, which is likely to understate the bench effect. This is studied separately (idea 2).
 
+## Pre-registration: test 5a — how long a ruled-out player stays out (2026-12-11, before any outcome)
+
+**Why (Jack, Dec 7 and Dec 11):** ESPN listed Porzingis "Expected return: Jan 2" after he stepped away from basketball, and the season simulation rated adding him the top move. Jack read the news and judged he won't be back this season. "You should be able to make this conclusion": the app should read the same signals, and only with evidence that it does better than ESPN's date. This extends the Nov 6 pre-registration (ESPN's dates plus a lag), which stays as registered and is reported alongside.
+
+**Question:** for a player ruled out for a game, how many of his team's next games will he miss? Does the official report's reason, together with how long he has already been out, predict that better than ESPN's estimated return date?
+
+**Unit:**
+
+- A player-game: the player is listed **Out** for his team's game on the latest official injury report published at or before one hour before tip (the pre-tip snapshot of the availability test).
+- **Left out:** reasons that aren't absences a fantasy manager plans around: "G League", "Trade Pending", "Ineligible To Play".
+
+**Outcome:** `M`, his team's games from this one on that he misses before he next plays (minutes > 0). Truncated at **H = 10** games and at the end of the regular season.
+
+**Reason groups** (from the report's reason text, first match wins; case-insensitive):
+
+1. **personal:** "Personal Reasons", "Not With Team".
+2. **suspension:** contains "Suspension".
+3. **recondition:** starts with "Return to Competition".
+4. **concussion:** starts with "Concussion".
+5. **rest:** starts with "Rest" or "Coach's Decision", or contains "Injury Management".
+6. **illness:** the injury type (after ";") contains "illness".
+7. **major:** the injury type contains surgery, surgical, repair, tear, torn, rupture, ACL, PCL, dislocation, thrombosis or fracture.
+8. **other injury:** everything else.
+
+**Already out:** `g`, his team's games he missed in a row before this one. Bins: 0, 1–2, 3–6, 7–14, 15–29, 30+.
+
+**Models (fitted on the fit data only):**
+
+- **Duration-only:** the mean of `M` by `g` bin.
+- **Reason × duration:** the mean of `M` by (group, `g` bin), shrunk toward the group's mean with 20 pseudo-rows, which is shrunk toward the duration-only mean with 20 pseudo-rows.
+- **Prediction:** the shrunk mean, a number of games (0–10).
+
+### Part H: does the reason add information? (official reports 2023-24 to 2025-26, local)
+
+- **Fit:** 2023-24 and 2024-25. **Test:** 2025-26.
+- **Compared:** reason × duration against duration-only.
+- **Metric:** mean squared error and mean absolute error of `M`. Each is a per-player mean difference (candidate − baseline), with a normal 95% interval over players.
+- **Passes if:** both intervals lie entirely below 0.
+- **Use:** Part L uses reason × duration if Part H passes, otherwise duration-only. Part H alone ships nothing.
+- **Harness:** `apps/web/scripts/backtest-absence-length.ts`, with game logs from `data/local/backtest/`.
+
+### Part L: does it beat ESPN's date? (2026-27 live log; the decision)
+
+- **Data:**
+  - `official_status`: Out and reason, the latest row published at or before an hour before tip.
+  - `status_events` (source `espn_injuries`): ESPN's status and `return_date`, the latest observed before tip.
+  - `game_participation`: who played.
+  - ESPN's schedule.
+- **Units:** games from Oct 27, 2026 whose outcome is complete at the run: either 10 of his team's games have been played since, or he has played again.
+- **Model:** Part H's chosen model, refitted on all three historical seasons and frozen before the run.
+- **Baseline (today's rule, `absenceOf`):** his team's games before ESPN's return date. With no date, 7 days; with a date that has passed, back tomorrow. Truncated at 10.
+- **C1, later of:** the larger of the baseline and the model.
+- **C2, model only:** the model's prediction, ignoring ESPN.
+- **Metric:** as in Part H (squared and absolute error, per-player mean differences). Two candidates, so each interval is **97.5%** (Bonferroni).
+- **Ships only if** a candidate has both intervals entirely below 0. If both pass, the one with the lower squared error ships.
+  - It then sets the expected return in `absenceOf`: his team's next games, with an ADR.
+  - It replaces the manual "out for the season (your call)" flag (ADR-075) as the default. The flag stays as an override.
+  - Per the Dec 10 rule, Jack approves before it ships.
+- **When:** one evaluation, on the first run with at least 60 players among the units. With fewer, it's counts only, re-checked weekly.
+- **Harness:** `apps/web/scripts/backtest-absence-length.ts` with `LIVE=1` (reads the database; Jack runs it).
+- **Reported, not pass/fail:**
+  - results by group;
+  - units whose ESPN note mentions "indefinitely", "stepped away", "no timetable", "personal" or "out for the season";
+  - the same comparison at H = 20 on the units it allows;
+  - the Nov 6 lag candidate.
+
+## Pre-registration: test 5b — the level after a long absence (2026-12-11, before any outcome)
+
+**Why:** Jack, Dec 11: a player back from a long or vague absence (Porzingis) "wouldn't … be the Porzingis he's always been." Today a player's first games back are projected like any other games. A player with no games this season gets ESPN's preseason projection: Porzingis is at 28.4 FP/G against 22.5 last season and DARKO's 14.4.
+
+**Question:** in his first 10 games after missing at least 15 of his team's games in a row, does a player score below today's projection, by a stable factor?
+
+**Units:**
+
+- Games 1–10 after such an absence, within one regular season.
+- **Kinds:** a mid-season absence, or a season-opening one (he missed his team's first 15 or more games).
+
+**Baseline:** today's shipped projection, as the historical harness rebuilds it (`scripts/teammate-context.ts predict`):
+
+- the context model on minutes × rate;
+- last season's per-game line standing in for ESPN's preseason projection;
+- game environment and opponent defense left out. They multiply on top, so they don't interact with a factor.
+
+**Candidate:** the baseline × `f(j)`, where `j` is the game number since the return (buckets 1–2, 3–5, 6–10).
+
+- `f` per bucket = Σ fantasy points ÷ Σ baseline on the fit seasons. Both kinds pool.
+
+**Seasons:**
+
+- **Fit:** 2003-04 to 2016-17 (box-score cache).
+- **Test:** 2018-19 to 2025-26 (ESPN game logs).
+- League scoring from the anonymized fixture.
+
+**Metric:** squared and absolute error of fantasy points per game. Per player-season mean differences (candidate − baseline), with a normal 95% interval.
+
+**Ships only if** both intervals lie entirely below 0.
+
+- `f` is refitted on all seasons and applied in `perGameProjection`'s callers for a player's first 10 games after such an absence (an ADR).
+- Jack approves before it ships.
+
+**Reported, not pass/fail:**
+
+- each kind separately;
+- a simple baseline (last season's FP/G);
+- the zero-games-this-season case against ESPN's preseason projection where `projection_snapshots` saved one (2026-27). That's the one place ESPN's projection exists, and CLAUDE.md asks for it.
+
+**When:** one evaluation. `f` is printed from the fit seasons before the test seasons are read.
+
+**Harness:** `apps/web/scripts/backtest-return-level.ts`.
+
 ## Draft-day projection accuracy (baseline for the projection-model work; method set 2026-11-06)
 
 **What:** our pre-draft FP/G projections (`apps/draft-nba/dist/rankings.csv`, uploaded in Settings, stored privately) against this season's actual FP/G. The comparison is shown live on Players → Draft.

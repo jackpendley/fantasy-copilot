@@ -17,6 +17,7 @@ import { loadLeague } from "./data";
 import { weekPointsThroughToday } from "./matchup";
 import { buildOutlookInput } from "./outlook";
 import { absences } from "./availability";
+import { loadPrefs } from "./prefs";
 import { dayStarted } from "./roster";
 
 export interface OutlookTeam {
@@ -61,13 +62,14 @@ export async function outlookSetup(now = new Date()) {
   const date = gameDate(now);
   const today = Math.min(Math.max(scoringPeriodForDate(date), 1), LAST_SCORING_PERIOD);
   const cfg = espnConfig();
-  const [league, previousTeams, faRaw] = await Promise.all([
+  const [league, previousTeams, faRaw, prefs] = await Promise.all([
     loadLeague(today, date),
     previousSeasonTeams(),
     fetchLeague(cfg, ["kona_player_info"], {
       filter: freeAgentFilter(150),
       scoringPeriodId: today,
     }),
+    loadPrefs(),
   ]);
   const tips = league.games.filter((g) => g.scoringPeriodId === today).map((g) => g.date);
   const midDay = today < LAST_SCORING_PERIOD && dayStarted(tips, league.scoreboard, now);
@@ -88,6 +90,8 @@ export async function outlookSetup(now = new Date()) {
     bankedNow: midDay
       ? { period: matchupPeriodOf(today), points: weekPointsThroughToday(league, today) }
       : undefined,
+    /** Jack's Never drop list (an IR return on his roster never cuts them). */
+    protect: { teamId: league.ahead.me.id, noDrop: prefs.noDrop },
   };
 }
 
@@ -98,7 +102,7 @@ export async function runOutlook(
 ): Promise<{ scoringPeriod: number; teams: OutlookTeam[] }> {
   // Stamped with when its data was read, so a move made while it simulates still counts as newer.
   const readAt = new Date();
-  const { data, previousTeams, freeAgents, fromDay, bankedNow, injured } =
+  const { data, previousTeams, freeAgents, fromDay, bankedNow, injured, protect } =
     await outlookSetup(readAt);
   const { input, activity } = buildOutlookInput({
     teams: data.teams,
@@ -112,6 +116,7 @@ export async function runOutlook(
     fromDay,
     bankedNow,
     injured,
+    protect,
     seasons,
   });
   const byId = new Map(data.teams.map((t) => [t.id, t]));

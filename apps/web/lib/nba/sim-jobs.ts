@@ -269,6 +269,7 @@ export function simBuildOf(
     fromDay: setup.fromDay,
     bankedNow: setup.bankedNow,
     injured: setup.injured,
+    protect: setup.protect,
     seasons: 0,
   });
   const build: SimBuildInput = {

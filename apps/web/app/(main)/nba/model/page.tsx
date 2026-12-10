@@ -118,6 +118,11 @@ export default async function ModelPage() {
 
       <section className="space-y-1.5">
         <SectionTitle>The number under each score</SectionTitle>
+        <Callout tone="info">
+          {d?.ships
+            ? `For players DARKO projects, the app shows and uses ${(100 - d.weight * 100).toFixed(0)}% our model + ${(d.weight * 100).toFixed(0)}% DARKO, the weight its nightly test picks while it passes; if it stops passing, our model alone (ADR-076). DARKO is a morning number, so late news reaches only our part.`
+            : "DARKO's share applies only while its nightly test passes; right now it doesn't, so DARKO isn't mixed in."}
+        </Callout>
         {blend?.ships ? (
           <Callout tone="info">
             The props blend passed its pre-registered test: for players with Vegas lines the app

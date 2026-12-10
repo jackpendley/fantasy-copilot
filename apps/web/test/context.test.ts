@@ -3,6 +3,7 @@ import type { RosterPlayer } from "@fantasy-copilot/espn";
 import { dateForScoringPeriod } from "@/lib/nba/calendar";
 import {
   absencesByGame,
+  benchCandidates,
   contextFactor,
   factorDays,
   factorOn,
@@ -343,6 +344,43 @@ describe("the context-aware projection in production", () => {
     expect(shadowCandidates(p, { ...input, opponent: 4 }).opp).toBe(1);
     const early = shadowCandidates(p, { ...input, shadow: null, opponent: 3 });
     expect([early.prior, early.returns]).toEqual([null, null]);
+  });
+
+  it("logs the Dec 10 shadow test's candidates: bench minutes, same group only, own history", () => {
+    // Games 6-8 (scoring periods) came with the star (player 1, a center) out.
+    const adj = [5, 6, 7].map((i) => [100 + i, i + 1, 1.5, 0, 0]) as PlayerContext["adj"];
+    const p = { ...player(), context: { adj, days: [] } };
+    const shipped: ContextPayload = { asOf: 20, adj: {}, regulars: { "18": regulars } };
+    const out = new Set([1, 3]);
+    const outShipped = (id: number) => (out.has(id) ? espnOut(30) : null);
+    const starPlayed = new Set([1, 2, 3, 4, 5, 9, 10, 11, 12]);
+    const c = benchCandidates(p, {
+      shipped,
+      outShipped,
+      today: 20,
+      playedBy: (id) => (id === 1 ? starPlayed : null),
+      boost: 2,
+    });
+    // Full strength: his last 10 (periods 3-12) without 6-8: 175 minutes (25 a game), 144 FP.
+    const rate = 144 / 175;
+    // The star (his group, ×2) and the wing (other group): 0.04 × room 5 × (30/30 × 2 + 25/30).
+    expect(c.bench).toBeCloseTo(0.04 * 5 * (2 + 25 / 30) * rate);
+    expect(c.benchSame).toBeCloseTo(0.04 * 5 * 2 * rate);
+    // Own split: 31 FP without the star (3 games), 20.5 with; 0.18 × 3/9 × (10.5 − 2).
+    expect(c.own).toBeCloseTo(0.18 * (3 / 9) * 8.5);
+    // Nobody counted out: nothing to log; no game list for the star: no own split.
+    expect(
+      benchCandidates(p, {
+        shipped,
+        outShipped: () => null,
+        today: 20,
+        playedBy: () => null,
+        boost: 0,
+      }),
+    ).toEqual({ bench: null, benchSame: null, own: null });
+    expect(
+      benchCandidates(p, { shipped, outShipped, today: 20, playedBy: () => null, boost: 2 }).own,
+    ).toBeNull();
   });
 
   it("keeps last season's games only for the team a player is on now", () => {

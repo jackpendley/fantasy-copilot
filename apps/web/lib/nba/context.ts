@@ -517,3 +517,73 @@ export function shadowCandidates<T extends RosterPlayer>(
     .map((r) => ({ share: r.share, idx: 1, group: r.group, min10: r.min10 }));
   return { prior, returns, opp: opponentFactor(out, groupOf(p)) };
 }
+
+/** The Dec 10 shadow test's settings, frozen on the exploration seasons (MODEL_CARD). */
+export const BENCH = { beta: 0.04, same: 2, cap: 30 };
+export const OWN = { lambda: 0.18, k: 6 };
+
+/**
+ * The Dec 10 shadow test's candidates (MODEL_CARD; logged, used by nothing): fantasy points to
+ * add to his projection before environment and defense, or null when there's nothing to add.
+ * - bench: each counted regular out tonight adds β × (his minutes ÷ 30) × (S if same group) ×
+ *   max(0, cap − full-strength minutes) × full-strength FP per minute;
+ * - benchSame: the same from same-group regulars only;
+ * - own: for the biggest regular out, λ × n ÷ (n + k) × (his own FP without that teammate this
+ *   season − with him, last 10 each) − (tonight's boost), with n his games without.
+ * Full strength: his last 10 games without a counted absence (all 10 if fewer than 3).
+ */
+export function benchCandidates(
+  p: RosterPlayer,
+  input: {
+    shipped: ContextPayload;
+    outShipped: (player: number) => OutStatus | null;
+    today: number;
+    /** Scoring periods a player has played this season (null if unknown). */
+    playedBy: (player: number) => Set<number> | null;
+    /** Tonight's boost in FP (his projection with the context factor minus without it). */
+    boost: number;
+  },
+): { bench: number | null; benchSame: number | null; own: number | null } {
+  const none = { bench: null, benchSame: null, own: null };
+  const out = (input.shipped.regulars[String(p.proTeamId)] ?? []).filter(
+    (r) =>
+      r.player !== p.id &&
+      r.min10 >= REGULAR_MIN &&
+      r.share > FLOOR &&
+      (input.outShipped(r.player)?.until ?? 0) > input.today,
+  );
+  if (!out.length) return none;
+  const played = (p.games ?? [])
+    .filter((g) => g.scoringPeriodId < input.today && (g.line.MIN ?? 0) > 0)
+    .sort((a, b) => a.scoringPeriodId - b.scoringPeriodId);
+  const last = played.slice(-LAST);
+  if (last.length < MIN_GAMES) return none;
+  const adjusted = new Set((p.context?.adj ?? []).map((a) => a[1]));
+  const healthy = last.filter((g) => !adjusted.has(g.scoringPeriodId));
+  const h = healthy.length >= 3 ? healthy : last;
+  const minutes = h.reduce((a, g) => a + (g.line.MIN ?? 0), 0);
+  const hMin = minutes / h.length;
+  const hRate = h.reduce((a, g) => a + g.points, 0) / minutes;
+  const group = groupOf(p);
+  const add = (r: Regular, same: number) =>
+    BENCH.beta * (r.min10 / 30) * same * Math.max(0, BENCH.cap - hMin) * hRate;
+  const bench = out.reduce((t, r) => t + add(r, r.group === group ? BENCH.same : 1), 0);
+  const benchSame = out.reduce((t, r) => t + (r.group === group ? add(r, BENCH.same) : 0), 0);
+
+  // His own split with the biggest regular out: games after that teammate's first this season.
+  const main = out.reduce((a, b) => (b.share > a.share ? b : a));
+  const his = input.playedBy(main.player);
+  let own: number | null = null;
+  if (his?.size) {
+    const first = Math.min(...his);
+    const since = played.filter((g) => g.scoringPeriodId > first);
+    const without = since.filter((g) => !his.has(g.scoringPeriodId)).slice(-LAST);
+    const withHim = since.filter((g) => his.has(g.scoringPeriodId)).slice(-LAST);
+    if (without.length >= 2 && withHim.length >= 3) {
+      const diff = mean(without.map((g) => g.points)) - mean(withHim.map((g) => g.points));
+      const n = since.filter((g) => !his.has(g.scoringPeriodId)).length;
+      own = OWN.lambda * (n / (n + OWN.k)) * (diff - input.boost);
+    }
+  }
+  return { bench, benchSame, own };
+}

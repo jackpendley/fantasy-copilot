@@ -1936,6 +1936,53 @@ Mean (median in brackets). "Same" means a counted absence in his position group.
 
 **Not a result.** It's fitted and read on the same seasons. A test needs a pre-registration, including which error measure decides (a choice put to Jack, Dec 10).
 
+## Pre-registration: bench minutes on top of the context model (2026-12-10, before any run on the test seasons)
+
+**Jack's decisions (Dec 10):**
+
+- Run this test.
+- **Squared error decides projection tests from now on,** because the mean is what weekly totals and start/sit add up. Absolute error is reported, not decisive.
+
+**The change.** On top of the shipped stack (the context model × environment × opponent defense), each absence the context model counts adds:
+
+> β × (absent's minutes ÷ 30) × (S if same position group) × max(0, cap − his full-strength minutes) × his full-strength FP per minute
+
+- **Full strength:** his last 10 games without a counted absence, or all 10 if fewer than 3 qualify.
+- Point in time throughout, like the context model.
+- Script: `apps/web/scripts/backtest-bench-minutes.ts`. Its stack is #221's, copied.
+
+**Fit (exploration seasons only: 2017-18, 2018-19, 2025-26; FIT=1).**
+
+- **Grid:** β ∈ {0.01 … 0.06} × S ∈ {1, 2, 3} × cap ∈ {30, 33, 36}, on affected player-games, by mean squared-error difference.
+- **Chosen and frozen: β 0.04, S 2, cap 30.**
+  - Squared error −1.183 [−1.810, −0.556]; absolute +0.057 (26,929 player-games).
+  - The surface is flat from β 0.02 to 0.05, so nearby settings fit about as well.
+  - The full grid's output is in the PR.
+
+**Test data, each judged once:**
+
+- **A. 2019-20 to 2024-25** (environment + defense). No bench-minutes term has been computed on these seasons. They judged the context model itself (#208, #221), which is disclosed.
+- **B. 1993-94 to 2002-03** (box scores; defense, no lines). No context-model test has evaluated them.
+  - **Era caveat:** rotations and pace differ, which is why B is required as well as A.
+
+**Gate:** at least 10,000 affected player-games in each data set (DRY=1, counts only). Affected means a counted absence and room under the cap.
+
+**Decides:** squared error on affected player-games. Each data set needs the whole 95% interval below 0 (per player-season mean differences, normal interval).
+
+- **Passes only if both A and B pass.**
+- **If it passes:** it goes to Jack for approval. Next is a 2026-27 shadow test logged before tip, like the Dec 7 one, so production confirms it before it changes what he sees, unless Jack chooses otherwise.
+- **If it fails:** nothing changes, and the result is recorded here.
+
+**Described, not decisive:**
+
+- absolute error;
+- signed error before and after;
+- split by under 22 and 22+ full-strength minutes;
+- same position group;
+- every player-game.
+
+**Limit:** the logs hold only games played. DNPs are invisible, which is likely to understate the bench effect. This is studied separately (idea 2).
+
 ## Draft-day projection accuracy (baseline for the projection-model work; method set 2026-11-06)
 
 **What:** our pre-draft FP/G projections (`apps/draft-nba/dist/rankings.csv`, uploaded in Settings, stored privately) against this season's actual FP/G. The comparison is shown live on Players → Draft.

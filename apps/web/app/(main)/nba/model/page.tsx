@@ -177,13 +177,13 @@ export default async function ModelPage() {
           the whole 95% interval is below 0.{" "}
           {ctx?.final
             ? "This is the registered result."
-            : `Judged once on ${CHECK_DAY}; until then this is an interim read, and the model isn't pulled mid-season either way.`}
+            : `Judged once on ${CHECK_DAY}; until then this is an interim read. Any change to the model, either way, waits for Jack's approval.`}
         </p>
         <p className="px-1 text-xs text-muted-foreground">
           Shadow test (logged, not used; looks on {CHECK_DAY} and after the season):{" "}
           {ctx?.shadow.from
             ? `since ${ctx.shadow.from}, last season's games changed ${ctx.shadow.prior.toLocaleString("en-US")} projections, returns only ${ctx.shadow.returns.toLocaleString("en-US")}; `
-            : "last season's games are still being fetched; "}
+            : "last season's games aren't in a scored game yet; "}
           opponents&apos; absences changed {(ctx?.shadow.opp ?? 0).toLocaleString("en-US")}. Results
           stay hidden until each look.
         </p>

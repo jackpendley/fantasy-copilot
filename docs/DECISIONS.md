@@ -1124,6 +1124,19 @@
 - **Test:** `test/waivers.test.ts`, "an IR return during this week". A season-out add that drops the player the return cuts showed +51.6 later points before the fix and shows 0 now. It no longer reaches `best`.
 - **Not changed:** `seasonScore` and `rosDelta` (long-term list, drop order). The week projection still keeps an IR-return cut player all week (Matchup's projection); that's a separate accuracy question.
 
+## ADR-073: Never drop covers the cut an IR return makes (2026-12-10)
+
+- **Why:** ADR-060 promised that "Never drop" keeps a player out of every drop the app suggests, the simulations included. The cut an IR return makes (`teamValue`'s activations, ADR-026) ignored it. On Nov 19 the Moves card for Nembhard said "when Duren is back from IL, you'd drop Wilson", and the season simulation played that cut (`simRoster`'s `irCut`).
+- **Decision:** `teamValue(roster, ctx, keep)` never cuts a player in `keep` for an IR return. If everyone left is protected, it cuts anyway, so the roster never grows (ADR-032).
+- **Scope:** Jack's list applies only to Jack's roster, never to a rival's:
+  - the add-and-drop analysis;
+  - the season simulation (the Outlook via `outlookSetup().protect`; moves and trades via `MoveBuildArgs.noDrop`);
+  - the IL return plan (Today, Players);
+  - his team page;
+  - his player cards;
+  - his side of trade evaluation and the trade search.
+- **Test:** `test/trade.test.ts`, "never cuts a Never drop player for an IR return". The simulator's golden results are unchanged (the synthetic league has no protected players).
+
 ## ADR-074: Best Moves keeps only the adds the deep check backs (2026-12-10)
 
 - **Why (Jack, Dec 7):** "I just don't want players that are clearly out for the season or not returning anytime soon being incorrectly suggested."

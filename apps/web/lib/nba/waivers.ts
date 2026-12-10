@@ -302,14 +302,14 @@ export function waiverAnalysis(a: WaiverInputs): {
   // Rest of season with each move, by lineup fit (positions, schedule, injuries, IL returns).
   // This week's part is kept apart, so "later" comes from the season value alone.
   const season = a.season && { ...a.season, untilDay: lastWeekDay };
-  const baseSeason = season ? teamValue(a.roster, season) : null;
+  const baseSeason = season ? teamValue(a.roster, season, a.noDrop) : null;
   // A move that takes effect on a later day (a claim, or any move after the lock) leaves the
   // days before it as they are: both rosters are compared from that day on.
   const baseFrom = new Map<number, ReturnType<typeof teamValue>>();
   const seasonFrom = (day: number) => {
     if (day <= season!.fromDay) return { ctx: season!, base: baseSeason! };
     const ctx = { ...season!, fromDay: day };
-    if (!baseFrom.has(day)) baseFrom.set(day, teamValue(a.roster, ctx));
+    if (!baseFrom.has(day)) baseFrom.set(day, teamValue(a.roster, ctx, a.noDrop));
     return { ctx, base: baseFrom.get(day)! };
   };
   /** The first day a move with this add counts (a claim processes, or tomorrow after the lock). */
@@ -369,7 +369,7 @@ export function waiverAnalysis(a: WaiverInputs): {
         .map((p) => (d.il && p.id === d.il.id ? { ...p, slot: "IR" } : p)),
       { ...c.player, slot: "BE" },
     ];
-    const v = teamValue(roster, ctx);
+    const v = teamValue(roster, ctx, a.noDrop);
     const b = at.base;
     return {
       rosDelta: v.regular + v.playoffs - (b.regular + b.playoffs),

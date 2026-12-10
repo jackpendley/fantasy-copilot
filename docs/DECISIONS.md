@@ -1136,3 +1136,18 @@
   - his player cards;
   - his side of trade evaluation and the trade search.
 - **Test:** `test/trade.test.ts`, "never cuts a Never drop player for an IR return". The simulator's golden results are unchanged (the synthetic league has no protected players).
+
+## ADR-074: Best Moves keeps only the adds the deep check backs (2026-12-10)
+
+- **Why (Jack, Dec 7):** "I just don't want players that are clearly out for the season or not returning anytime soon being incorrectly suggested."
+  - Best Moves listed the top 8 adds by the quick estimate. It ordered them by the season simulation but never removed one the simulation didn't back.
+  - On Dec 7 Jalen Williams sat there at title −0.1 ± 0.2, a 28% chance of raising the title odds. The simulation is meant to decide (ADR-033, ADR-051).
+- **Decision:** an add stays on Best Moves when the deep check backs one of its drops (`lib/nba/backed.ts`):
+  - at least an 80% chance it raises the title odds (Jack's plan approval, Dec 7); or
+  - with the title not leaning down (≥ 50%), expected wins up by more than two standard errors (ADR-033's order).
+  - A move stopped early as clearly worse is never backed.
+- **The rest:** adds whose drops all have numbers and none is backed fold into "Checked: no clear gain (n)", collapsed, with every number intact (ADR-046).
+- **Still checking:** an add with a drop still loading, refining or unchecked shows as before.
+- **Where:** grouping happens in the browser (`components/fc/best-moves.tsx`, from the live deep view), so cards regroup as a running check's numbers arrive.
+- **Without the worker** (quick checks on Vercel), nothing changes.
+- **Not changed:** the quick estimate still picks the candidates, and the order (title change first) stays.

@@ -2009,6 +2009,54 @@ The pre-registration was merged at #247 before these runs. DRY counts: A has 56,
 - **As registered, both were needed, so it does not pass.** Nothing changes.
 - **A forward test on 2026-27 would be new data in the modern era.** Starting one is Jack's call, put to him Dec 10. A same-group-only variant could be declared before any 2026-27 outcome, but it can't be judged on A or B, which have now been seen.
 
+## Explorations: blowouts, a player's own history, stat overlap, DNPs (2026-12-10, not tests)
+
+Jack (Dec 10) asked to explore every idea for absences. Each is read against the shipped stack on exploration data only. The fits are in-sample, so a gain here is an upper bound, not a result.
+
+- **Scripts:**
+  - `apps/web/scripts/explore-absence-ideas.ts` (A–C; 2017-18, 2018-19, 2025-26);
+  - `apps/web/scripts/explore-dnp.ts` (D; box scores 2010-11 to 2012-13, not used for this question before).
+- **Shared stack:** `scripts/shipped-stack.ts`, moved out of the bench-minutes script. The bench-minutes test re-run gives the same numbers.
+
+**A. Blowouts (2018-19 and 2025-26, with lines).** Mean actual − shipped:
+
+| \|spread\| | under 20 min | 20–30 | 30+   |
+| ---------- | ------------ | ----- | ----- |
+| 0–4        | −0.07        | +0.63 | +0.00 |
+| 4–8        | +0.22        | +0.41 | +0.37 |
+| 8–12       | +0.63        | +0.50 | −0.18 |
+| 12+        | **+1.28**    | +0.25 | −0.05 |
+
+- Bench players gain in big spreads and starters lose a little.
+- **Neither correction helped,** even fitted in-sample:
+  - scaled by role: squared +0.503 [+0.197, +0.809];
+  - added for bench players only: +0.132 [−0.045, +0.309].
+- The effect is real, but too noisy per game to improve squared error. **Not pursued.**
+
+**B. His own history without that teammate (27,474 player-games with 2+ earlier such games).**
+
+- **Inputs:** his earlier FP with the main absent teammate out minus with him in, less the context model's boost tonight. The data falls in two groups: games the teammate sat and games he played.
+- **Full weight is much worse** (squared +2.9 to +13.7). Single seasons' with/without splits are noisy.
+- **Heavily shrunk:** λ 0.15–0.24 with k 3–12 games gives squared −0.53 to −0.61 (in-sample).
+- A small signal: about a fifth of a player's own split carries over. It's worth a test only on top of a passing absence model, and it can't be tested on the seasons above. **Candidate for the 2026-27 forward data.**
+
+**C. Stat overlap (35,185 player-games with a counted absence).**
+
+- **Inputs:** the share of his FP that comes from stats the absent player took a big share of, beyond the absent player's FP share.
+- **Terciles** of overlap (low to high): actual ÷ shipped − 1 = +0.100, +0.079, +0.118. Not monotonic, no signal; the in-sample fit is worse (+0.386).
+- **Not pursued** (like opponent defense per stat, candidate E).
+
+**D. DNPs (players who dressed and didn't play; 76,070 dressed player-games).**
+
+| Minutes when playing | Under 10 | 10–15 | 15–20 | 20–25 | 25–30 | 30+   |
+| -------------------- | -------- | ----- | ----- | ----- | ----- | ----- |
+| DNP rate             | 47.8%    | 27.3% | 16.6% | 14.1% | 12.8% | 11.1% |
+
+- **Historical box scores mix injury DNPs with coach's decisions.** That's why starters show 11%: in production, a ruled-out player is known before tip.
+- **A key teammate out doesn't lower bench DNP rates here** (0–10 min: 45.0% vs 50.4%; 10–15: 29.7% vs 25.0%). Rest nights and tanking teams confound it.
+- **What production adds:** `game_participation` records ESPN's DNP reason ("COACH'S DECISION" vs injury) and starters. The question can be answered properly on 2026-27, which needs database access (requested Dec 10).
+- **Grading gap:** `game_results` and every accuracy number score only games played. A bench player who sits in Jack's lineup scores 0, and no test sees it.
+
 ## Pre-registration: test 5a — how long a ruled-out player stays out (2026-12-11, before any outcome)
 
 **Why (Jack, Dec 7 and Dec 11):** ESPN listed Porzingis "Expected return: Jan 2" after he stepped away from basketball, and the season simulation rated adding him the top move. Jack read the news and judged he won't be back this season. "You should be able to make this conclusion": the app should read the same signals, and only with evidence that it does better than ESPN's date. This extends the Nov 6 pre-registration (ESPN's dates plus a lag), which stays as registered and is reported alongside.

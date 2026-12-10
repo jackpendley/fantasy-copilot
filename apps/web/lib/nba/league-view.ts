@@ -39,7 +39,11 @@ export async function loadLeagueView(now = new Date()) {
   const weeksLeft = Math.max(1, data.settings.regularSeasonWeeks - matchupPeriodOf(sp) + 1);
   const odds = new Map((outlook?.results ?? []).map((r) => [r.teamId, r]));
   const values = new Map<number, TeamValue>(
-    data.teams.map((t) => [t.id, teamValue(t.roster, ctx)]),
+    // Jack's Never drop list only for his own roster (an IR return never cuts them).
+    data.teams.map((t) => [
+      t.id,
+      teamValue(t.roster, ctx, t.id === data.me.id ? prefs.noDrop : undefined),
+    ]),
   );
   const teams = data.teams.map((t) => ({
     team: t,

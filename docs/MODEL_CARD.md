@@ -425,6 +425,8 @@ DARKO can't be backtested: only today's projection is published. The daily snaps
 
 **Ships if** w > 0 and the interval is entirely below 0. It is evaluated nightly and shown on `/nba/model`. Passing it would then be wired into projections in its own PR.
 
+**Wired in (2026-12-10, Jack approved, ADR-076):** the test passed (weight 0.6, held-out 9.42 vs ours 9.55, 2,545 games). The shown and used projection follows the nightly weight while the test passes, and returns to ours alone if it stops passing.
+
 ### E. Opponent defense per stat
 
 **Today:** one factor per opponent and position scales the whole projection.
@@ -1883,6 +1885,213 @@ Jack (Dec 7) asked to re-evaluate the shipped changes now. The Model page shows 
   - Changed only by earlier games: −0.008 [−0.035, +0.019] (728).
   - Signed error: −0.13 with the model, −0.30 without.
   - Not separable from 0, and not a result.
+- **Dec 10 read:** +0.018 [−0.008, +0.043] (2,015 games, 359 players). Boost games +0.030 [−0.036, +0.096]; changed only by earlier games −0.012 [−0.036, +0.013]. Signed error −0.03 with the model, −0.19 without. Not a result.
+- **Amended (Jack, Dec 10):** a model change, either way, can be made mid-season, but only with Jack's approval after the evidence is presented. This replaces "the model isn't pulled mid-season" above. The Jan 15 judgment is unchanged.
+
+## Exploration: who gains when a regular sits, by role (2026-12-10, not a test)
+
+**Question (Jack, Dec 10):** the context model gives every teammate the same boost for an absence, by the absent player's share (twice for his position group). Jack's hypothesis: the gain follows the minutes each teammate picks up. Bench players with room should gain most, and starters near their minutes cap little.
+
+**Data:** the exploration seasons only (2017-18, 2018-19, 2025-26), so the test seasons stay unseen. Script: `apps/web/scripts/explore-absence-minutes.ts`.
+
+- 67,109 player-games: 35,185 with an absence the model counts, 31,924 without (the control).
+- **Full-strength minutes:** his last 10 games without a counted absence (all 10 if fewer than 3).
+- **Limit:** the logs hold only games a player played. A bench player kept on the bench (a DNP) is missing, so the gain from absences cutting DNPs isn't measured. The likely bias makes bench gains here too small.
+
+**1. The shipped model's misses (actual − projection), by full-strength minutes**
+
+Mean (median in brackets). "Same" means a counted absence in his position group. "No boost" is the model's full-strength projection without tonight's factor.
+
+| Minutes | Control       | Same: model   | Same: no boost | Other: model  | Other: no boost |
+| ------- | ------------- | ------------- | -------------- | ------------- | --------------- |
+| 0–15    | −0.63 (−2.09) | +1.73 (−0.41) | +2.56 (+0.29)  | +0.50 (−1.30) | +0.91 (−0.92)   |
+| 15–22   | −0.49 (−1.81) | +1.91 (+0.46) | +3.22 (+1.55)  | +0.36 (−0.92) | +0.99 (−0.32)   |
+| 22–28   | +0.33 (−0.58) | +1.04 (+0.07) | +2.79 (+1.76)  | +0.65 (−0.44) | +1.50 (+0.33)   |
+| 28–33   | +0.37 (−0.41) | +0.64 (−0.54) | +2.55 (+1.45)  | +0.32 (−0.31) | +1.34 (+0.64)   |
+| 33+     | −0.01 (−0.72) | +0.04 (−0.71) | +2.28 (+1.52)  | −0.31 (−1.26) | +0.94 (−0.01)   |
+
+**Reading:**
+
+- **Starters (28+ minutes):** the shipped boost is about right; misses match the control. Their gain comes from the rate, not minutes: they gain about 0.2 minutes or fewer.
+- **Bench players in the absent player's group:** under 22 minutes, they're under-projected by about 2.3 points against the control, in both the mean and the median. Jack's hypothesis holds for them.
+- **Other groups:** a smaller gap, about 1 point for bench players.
+
+**2. Minutes, against full strength minus the control's drift.** Same group: 0–15 +4.9, 15–22 +3.5, 22–28 +1.8, 28–33 +0.8, 33+ +0.7. Other groups: about 40% of that. The gain is roughly proportional to his room under 36 minutes.
+
+**3. Replacing tonight's factor with minutes alone is worse, in-sample:**
+
+- **Pure redistribution** (the absent player's minutes shared by room): |abs| +0.29 to +1.16; squared error also worse.
+- **Room-scaled minutes at his rate:** |abs| +0.08 or worse.
+- **Why:** starters lose the boost they need.
+
+**4. The shipped model plus room-scaled minutes for teammates (in-sample, not a test).**
+
+- **Form:** projection + β × (his minutes ÷ 30) × (S if same group) × max(0, cap − full-strength minutes) × his rate.
+- **β 0.02, S 2, cap 30:**
+  - |abs| +0.020 [+0.008, +0.033];
+  - squared −0.744 [−1.052, −0.436];
+  - signed error −0.80 → −0.56.
+- **β 0.04, S 2, cap 36:** |abs| +0.100, squared −0.831, signed −0.03.
+- **The same split as before:** the mean gets better and the average miss gets slightly worse. Bench players' fantasy points in these games are skewed: a few big nights, many ordinary ones. The average miss is lowest at the median, which sits below the mean. Squared error is lowest at the mean.
+
+**Not a result.** It's fitted and read on the same seasons. A test needs a pre-registration, including which error measure decides (a choice put to Jack, Dec 10).
+
+## Pre-registration: bench minutes on top of the context model (2026-12-10, before any run on the test seasons)
+
+**Jack's decisions (Dec 10):**
+
+- Run this test.
+- **Squared error decides projection tests from now on,** because the mean is what weekly totals and start/sit add up. Absolute error is reported, not decisive.
+
+**The change.** On top of the shipped stack (the context model × environment × opponent defense), each absence the context model counts adds:
+
+> β × (absent's minutes ÷ 30) × (S if same position group) × max(0, cap − his full-strength minutes) × his full-strength FP per minute
+
+- **Full strength:** his last 10 games without a counted absence, or all 10 if fewer than 3 qualify.
+- Point in time throughout, like the context model.
+- Script: `apps/web/scripts/backtest-bench-minutes.ts`. Its stack is #221's, copied.
+
+**Fit (exploration seasons only: 2017-18, 2018-19, 2025-26; FIT=1).**
+
+- **Grid:** β ∈ {0.01 … 0.06} × S ∈ {1, 2, 3} × cap ∈ {30, 33, 36}, on affected player-games, by mean squared-error difference.
+- **Chosen and frozen: β 0.04, S 2, cap 30.**
+  - Squared error −1.183 [−1.810, −0.556]; absolute +0.057 (26,929 player-games).
+  - The surface is flat from β 0.02 to 0.05, so nearby settings fit about as well.
+  - The full grid's output is in the PR.
+
+**Test data, each judged once:**
+
+- **A. 2019-20 to 2024-25** (environment + defense). No bench-minutes term has been computed on these seasons. They judged the context model itself (#208, #221), which is disclosed.
+- **B. 1993-94 to 2002-03** (box scores; defense, no lines). No context-model test has evaluated them.
+  - **Era caveat:** rotations and pace differ, which is why B is required as well as A.
+
+**Gate:** at least 10,000 affected player-games in each data set (DRY=1, counts only). Affected means a counted absence and room under the cap.
+
+**Decides:** squared error on affected player-games. Each data set needs the whole 95% interval below 0 (per player-season mean differences, normal interval).
+
+- **Passes only if both A and B pass.**
+- **If it passes:** it goes to Jack for approval. Next is a 2026-27 shadow test logged before tip, like the Dec 7 one, so production confirms it before it changes what he sees, unless Jack chooses otherwise.
+- **If it fails:** nothing changes, and the result is recorded here.
+
+**Described, not decisive:**
+
+- absolute error;
+- signed error before and after;
+- split by under 22 and 22+ full-strength minutes;
+- same position group;
+- every player-game.
+
+**Limit:** the logs hold only games played. DNPs are invisible, which is likely to understate the bench effect. This is studied separately (idea 2).
+
+## Pre-registration: test 5a — how long a ruled-out player stays out (2026-12-11, before any outcome)
+
+**Why (Jack, Dec 7 and Dec 11):** ESPN listed Porzingis "Expected return: Jan 2" after he stepped away from basketball, and the season simulation rated adding him the top move. Jack read the news and judged he won't be back this season. "You should be able to make this conclusion": the app should read the same signals, and only with evidence that it does better than ESPN's date. This extends the Nov 6 pre-registration (ESPN's dates plus a lag), which stays as registered and is reported alongside.
+
+**Question:** for a player ruled out for a game, how many of his team's next games will he miss? Does the official report's reason, together with how long he has already been out, predict that better than ESPN's estimated return date?
+
+**Unit:**
+
+- A player-game: the player is listed **Out** for his team's game on the latest official injury report published at or before one hour before tip (the pre-tip snapshot of the availability test).
+- **Left out:** reasons that aren't absences a fantasy manager plans around: "G League", "Trade Pending", "Ineligible To Play".
+
+**Outcome:** `M`, his team's games from this one on that he misses before he next plays (minutes > 0). Truncated at **H = 10** games and at the end of the regular season.
+
+**Reason groups** (from the report's reason text, first match wins; case-insensitive):
+
+1. **personal:** "Personal Reasons", "Not With Team".
+2. **suspension:** contains "Suspension".
+3. **recondition:** starts with "Return to Competition".
+4. **concussion:** starts with "Concussion".
+5. **rest:** starts with "Rest" or "Coach's Decision", or contains "Injury Management".
+6. **illness:** the injury type (after ";") contains "illness".
+7. **major:** the injury type contains surgery, surgical, repair, tear, torn, rupture, ACL, PCL, dislocation, thrombosis or fracture.
+8. **other injury:** everything else.
+
+**Already out:** `g`, his team's games he missed in a row before this one. Bins: 0, 1–2, 3–6, 7–14, 15–29, 30+.
+
+**Models (fitted on the fit data only):**
+
+- **Duration-only:** the mean of `M` by `g` bin.
+- **Reason × duration:** the mean of `M` by (group, `g` bin), shrunk toward the group's mean with 20 pseudo-rows, which is shrunk toward the duration-only mean with 20 pseudo-rows.
+- **Prediction:** the shrunk mean, a number of games (0–10).
+
+### Part H: does the reason add information? (official reports 2023-24 to 2025-26, local)
+
+- **Fit:** 2023-24 and 2024-25. **Test:** 2025-26.
+- **Compared:** reason × duration against duration-only.
+- **Metric:** mean squared error and mean absolute error of `M`. Each is a per-player mean difference (candidate − baseline), with a normal 95% interval over players.
+- **Passes if:** both intervals lie entirely below 0.
+- **Use:** Part L uses reason × duration if Part H passes, otherwise duration-only. Part H alone ships nothing.
+- **Harness:** `apps/web/scripts/backtest-absence-length.ts`, with game logs from `data/local/backtest/`.
+
+### Part L: does it beat ESPN's date? (2026-27 live log; the decision)
+
+- **Data:**
+  - `official_status`: Out and reason, the latest row published at or before an hour before tip.
+  - `status_events` (source `espn_injuries`): ESPN's status and `return_date`, the latest observed before tip.
+  - `game_participation`: who played.
+  - ESPN's schedule.
+- **Units:** games from Oct 27, 2026 whose outcome is complete at the run: either 10 of his team's games have been played since, or he has played again.
+- **Model:** Part H's chosen model, refitted on all three historical seasons and frozen before the run.
+- **Baseline (today's rule, `absenceOf`):** his team's games before ESPN's return date. With no date, 7 days; with a date that has passed, back tomorrow. Truncated at 10.
+- **C1, later of:** the larger of the baseline and the model.
+- **C2, model only:** the model's prediction, ignoring ESPN.
+- **Metric:** as in Part H (squared and absolute error, per-player mean differences). Two candidates, so each interval is **97.5%** (Bonferroni).
+- **Ships only if** a candidate has both intervals entirely below 0. If both pass, the one with the lower squared error ships.
+  - It then sets the expected return in `absenceOf`: his team's next games, with an ADR.
+  - It replaces the manual "out for the season (your call)" flag (ADR-075) as the default. The flag stays as an override.
+  - Per the Dec 10 rule, Jack approves before it ships.
+- **When:** one evaluation, on the first run with at least 60 players among the units. With fewer, it's counts only, re-checked weekly.
+- **Harness:** `apps/web/scripts/backtest-absence-length.ts` with `LIVE=1` (reads the database; Jack runs it).
+- **Reported, not pass/fail:**
+  - results by group;
+  - units whose ESPN note mentions "indefinitely", "stepped away", "no timetable", "personal" or "out for the season";
+  - the same comparison at H = 20 on the units it allows;
+  - the Nov 6 lag candidate.
+
+## Pre-registration: test 5b — the level after a long absence (2026-12-11, before any outcome)
+
+**Why:** Jack, Dec 11: a player back from a long or vague absence (Porzingis) "wouldn't … be the Porzingis he's always been." Today a player's first games back are projected like any other games. A player with no games this season gets ESPN's preseason projection: Porzingis is at 28.4 FP/G against 22.5 last season and DARKO's 14.4.
+
+**Question:** in his first 10 games after missing at least 15 of his team's games in a row, does a player score below today's projection, by a stable factor?
+
+**Units:**
+
+- Games 1–10 after such an absence, within one regular season.
+- **Kinds:** a mid-season absence, or a season-opening one (he missed his team's first 15 or more games).
+
+**Baseline:** today's shipped projection, as the historical harness rebuilds it (`scripts/teammate-context.ts predict`):
+
+- the context model on minutes × rate;
+- last season's per-game line standing in for ESPN's preseason projection;
+- game environment and opponent defense left out. They multiply on top, so they don't interact with a factor.
+
+**Candidate:** the baseline × `f(j)`, where `j` is the game number since the return (buckets 1–2, 3–5, 6–10).
+
+- `f` per bucket = Σ fantasy points ÷ Σ baseline on the fit seasons. Both kinds pool.
+
+**Seasons:**
+
+- **Fit:** 2003-04 to 2016-17 (box-score cache).
+- **Test:** 2018-19 to 2025-26 (ESPN game logs).
+- League scoring from the anonymized fixture.
+
+**Metric:** squared and absolute error of fantasy points per game. Per player-season mean differences (candidate − baseline), with a normal 95% interval.
+
+**Ships only if** both intervals lie entirely below 0.
+
+- `f` is refitted on all seasons and applied in `perGameProjection`'s callers for a player's first 10 games after such an absence (an ADR).
+- Jack approves before it ships.
+
+**Reported, not pass/fail:**
+
+- each kind separately;
+- a simple baseline (last season's FP/G);
+- the zero-games-this-season case against ESPN's preseason projection where `projection_snapshots` saved one (2026-27). That's the one place ESPN's projection exists, and CLAUDE.md asks for it.
+
+**When:** one evaluation. `f` is printed from the fit seasons before the test seasons are read.
+
+**Harness:** `apps/web/scripts/backtest-return-level.ts`.
 
 ## Draft-day projection accuracy (baseline for the projection-model work; method set 2026-11-06)
 

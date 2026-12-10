@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOLD_MS, normalizeRoute, parseVitals, storeNow } from "@/lib/vitals";
+import { MAX_WAIT_MS, normalizeRoute, parseVitals, storeNow } from "@/lib/vitals";
 
 describe("page-load measurements (Web Vitals)", () => {
   it("names a page by its pattern, not its address", () => {
@@ -32,11 +32,38 @@ describe("page-load measurements (Web Vitals)", () => {
     expect(parseVitals({ route: 5, metrics: [] })).toEqual([]);
   });
 
-  it("stores soon after the database was used, or once they've waited too long", () => {
-    const now = 10 * HOLD_MS;
-    expect(storeNow(now, now - 60_000, now)).toBe(true);
-    expect(storeNow(now, now - 10 * 60_000, now - 60_000)).toBe(false);
-    expect(storeNow(now, 0, now - HOLD_MS)).toBe(true);
-    expect(storeNow(now, now, null)).toBe(false);
+  it("reads the reports a browser kept, each with its page load's start", () => {
+    const now = new Date("2026-12-10T19:00:00Z");
+    const load = now.getTime() - 3 * 3600_000;
+    const got = parseVitals(
+      {
+        reports: [
+          {
+            route: "/nba/week",
+            at: load + 0.4,
+            metrics: [{ name: "TTFB", value: 200, rating: "good" }],
+          },
+          // A clock far off: the time it arrived instead.
+          {
+            route: "/nba/today",
+            at: now.getTime() + 3600_000,
+            metrics: [{ name: "LCP", value: 900, rating: "good" }],
+          },
+          { route: "/x", at: "soon", metrics: "none" },
+        ],
+      },
+      now,
+    );
+    expect(got).toEqual([
+      { at: new Date(load), route: "/nba/week", metric: "TTFB", value: 200, rating: "good" },
+      { at: now, route: "/nba/today", metric: "LCP", value: 900, rating: "good" },
+    ]);
+  });
+
+  it("stores soon after the database was used, or once a report has waited a day", () => {
+    const now = 10 * MAX_WAIT_MS;
+    expect(storeNow(now, now - 60_000, now - 3600_000)).toBe(true);
+    expect(storeNow(now, now - 10 * 60_000, now - 3600_000)).toBe(false);
+    expect(storeNow(now, 0, now - MAX_WAIT_MS)).toBe(true);
   });
 });

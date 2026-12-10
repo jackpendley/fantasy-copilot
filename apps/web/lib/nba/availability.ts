@@ -16,7 +16,15 @@ export interface Absence {
   returnDate: string | null;
   /** Not back before the end of the fantasy season. */
   season: boolean;
+  /** Out for the season by Jack's call, not ESPN's date (ADR-075). */
+  byJack?: boolean;
 }
+
+/**
+ * An injury report as the app reads it: ESPN's, plus Jack's call that he's out for the season
+ * (`withJacksCalls`). The status log records ESPN's fields only.
+ */
+export type Report = Pick<InjuryReport, "status" | "returnDate"> & { outSeason?: boolean };
 
 /** Ruled out with no estimated return: assume a week (re-read every day, so it self-corrects). */
 const UNKNOWN_ABSENCE_DAYS = 7;
@@ -29,12 +37,16 @@ const UNKNOWN_ABSENCE_DAYS = 7;
  */
 export function absenceOf(
   player: Pick<RosterPlayer, "id" | "injuryStatus">,
-  report: Pick<InjuryReport, "status" | "returnDate"> | undefined,
+  report: Report | undefined,
   today: number,
 ): Absence | null {
   const status = normalizeStatus(report?.status ?? player.injuryStatus);
   if (!OUT.has(status)) return null;
   const returnDate = report?.returnDate ?? null;
+  // Jack's call holds only while he's ruled out: once ESPN lists him able, it no longer applies.
+  if (report?.outSeason) {
+    return { outUntil: LAST_SCORING_PERIOD + 1, returnDate, season: true, byJack: true };
+  }
   const back = returnDate ? scoringPeriodForDate(returnDate) : today + UNKNOWN_ABSENCE_DAYS;
   const outUntil = Math.max(back, today + 1);
   return { outUntil, returnDate, season: outUntil > LAST_SCORING_PERIOD };
@@ -43,7 +55,7 @@ export function absenceOf(
 /** Absences for a set of players, by id. */
 export function absences(
   players: Pick<RosterPlayer, "id" | "injuryStatus">[],
-  injuries: Pick<InjuryReport, "playerId" | "status" | "returnDate">[],
+  injuries: (Report & Pick<InjuryReport, "playerId">)[],
   today: number,
 ): Map<number, Absence> {
   const byId = new Map(injuries.map((i) => [i.playerId, i]));
@@ -64,11 +76,24 @@ export function returnDay(a: Absence): string | null {
 
 /**
  * "Expected return: Nov 9" ("Exp. return Nov 9" in tight rows), "Out for the season", or "Out".
- * The date is ESPN's estimate.
+ * The date is ESPN's estimate; "(your call)" marks Jack's.
  */
 export function returnLabel(a: Absence, compact = false): string {
+  if (a.byJack) return "Out for the season (your call)";
   if (a.season) return "Out for the season";
   const day = returnDay(a);
   if (!day) return "Out";
   return compact ? `Exp. return ${day}` : `Expected return: ${day}`;
+}
+
+/**
+ * The injury feed with Jack's calls attached (ADR-075): each player he marked out for the
+ * season gets `outSeason`. ESPN's own fields are untouched.
+ */
+export function withJacksCalls<T extends { playerId: number }>(
+  injuries: T[],
+  outSeason: ReadonlySet<number>,
+): (T & { outSeason?: boolean })[] {
+  if (!outSeason.size) return injuries;
+  return injuries.map((i) => (outSeason.has(i.playerId) ? { ...i, outSeason: true } : i));
 }

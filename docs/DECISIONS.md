@@ -1112,3 +1112,83 @@
   - **Tiles:** Neon's pace against the budget and Free, the database's size, trigger to all checks, failed simulation runs, page LCP and TTFB. Each is rated good, watch or act by icon, word and color (`lib/perf-series.ts`: budgets, the 85% alert, the 20-minute target, Web Vitals' thresholds).
   - **Charts:** database compute and transfer per whole day colored by rating, the month so far against the budget and alert lines, awake hours, size, simulation speed by trigger, runners by outcome, background CPU, page speed by route, and a grid of every logged job's days (red for a failure, tap for why).
   - Each chart has "Show numbers". Every series is aggregated in SQL (`lib/perf-metrics.ts`).
+- **Dec 10: the browser keeps its reports.** In the first three days, 11 reports reached `/api/vitals` and 3 page loads were stored: the rest were held by server instances that were recycled before the database woke. Now:
+  - The browser keeps each page load's report (localStorage, up to 50) as the tab is hidden, and offers what it kept 10 seconds into its next visit.
+  - The route stores them only within 4 minutes of that instance's last query (204: the browser forgets them), else answers 202 and the browser keeps them. A report that has waited a day is stored anyway, so at most one wake a day.
+  - A load is named by when it started (`at`, the browser's clock), and is stored once however often it's offered (migration 0040). Without storage, the report goes as a beacon and is stored only if the database is awake.
+
+## ADR-072: the quick estimate's "rest of season" comes from the season value alone (2026-12-10)
+
+- **Why (Jack, Dec 7):** Moves suggested players who won't play: Jimmy Butler, Jalen Williams and Mark Williams ("Starts ~0 of his 0 games left"), and Scotty Pippen Jr. Each showed "this week −65 · rest of season +48 · ≈+0.11 wins".
+- **Cause:** ADR-027's `laterPts = seasonScore − deltaPts` subtracted this week's points from the week projection (`projectTeamWeek`) out of the season value (`teamValue`). The two models count this week differently:
+  - The week projection never applies an IR-return cut. Duren is back Dec 10 and the plan cuts Green, yet the week projection kept Green starting all week (−65). The season value counted his one start before the cut (about −17). The 48-point gap became phantom "later" value for any "drop Green" move.
+  - The week projection doesn't discount for expected missed games (`perGameValue`'s games share); the season value does.
+  - On the NBA Cup bye week the matchup counts nothing, so the phantom was the whole score. The deep check put these moves at about zero, but they were already on the list.
+- **Decision:** `teamValue` also totals the days up to `ctx.untilDay` (`TeamValue.early`). `laterPts` = the weighted season change minus its own part through this week. This week still counts once, through `deltaWin` from the week projection.
+- **Test:** `test/waivers.test.ts`, "an IR return during this week". A season-out add that drops the player the return cuts showed +51.6 later points before the fix and shows 0 now. It no longer reaches `best`.
+- **Not changed:** `seasonScore` and `rosDelta` (long-term list, drop order). The week projection still keeps an IR-return cut player all week (Matchup's projection); that's a separate accuracy question.
+
+## ADR-073: Never drop covers the cut an IR return makes (2026-12-10)
+
+- **Why:** ADR-060 promised that "Never drop" keeps a player out of every drop the app suggests, the simulations included. The cut an IR return makes (`teamValue`'s activations, ADR-026) ignored it. On Nov 19 the Moves card for Nembhard said "when Duren is back from IL, you'd drop Wilson", and the season simulation played that cut (`simRoster`'s `irCut`).
+- **Decision:** `teamValue(roster, ctx, keep)` never cuts a player in `keep` for an IR return. If everyone left is protected, it cuts anyway, so the roster never grows (ADR-032).
+- **Scope:** Jack's list applies only to Jack's roster, never to a rival's:
+  - the add-and-drop analysis;
+  - the season simulation (the Outlook via `outlookSetup().protect`; moves and trades via `MoveBuildArgs.noDrop`);
+  - the IL return plan (Today, Players);
+  - his team page;
+  - his player cards;
+  - his side of trade evaluation and the trade search.
+- **Test:** `test/trade.test.ts`, "never cuts a Never drop player for an IR return". The simulator's golden results are unchanged (the synthetic league has no protected players).
+
+## ADR-074: Best Moves keeps only the adds the deep check backs (2026-12-10)
+
+- **Why (Jack, Dec 7):** "I just don't want players that are clearly out for the season or not returning anytime soon being incorrectly suggested."
+  - Best Moves listed the top 8 adds by the quick estimate. It ordered them by the season simulation but never removed one the simulation didn't back.
+  - On Dec 7 Jalen Williams sat there at title −0.1 ± 0.2, a 28% chance of raising the title odds. The simulation is meant to decide (ADR-033, ADR-051).
+- **Decision:** an add stays on Best Moves when the deep check backs one of its drops (`lib/nba/backed.ts`):
+  - at least an 80% chance it raises the title odds (Jack's plan approval, Dec 7); or
+  - with the title not leaning down (≥ 50%), expected wins up by more than two standard errors (ADR-033's order).
+  - A move stopped early as clearly worse is never backed.
+- **The rest:** adds whose drops all have numbers and none is backed fold into "Checked: no clear gain (n)", collapsed, with every number intact (ADR-046).
+- **Still checking:** an add with a drop still loading, refining or unchecked shows as before.
+- **Where:** grouping happens in the browser (`components/fc/best-moves.tsx`, from the live deep view), so cards regroup as a running check's numbers arrive.
+- **Without the worker** (quick checks on Vercel), nothing changes.
+- **Not changed:** the quick estimate still picks the candidates, and the order (title change first) stays.
+
+## ADR-075: "Out for the season" by Jack's call (2026-12-10)
+
+- **Why (Jack, Dec 7):** "Porzingis will not play this season unless new news comes out." ESPN lists his return as Jan 2. With that date and a preseason projection of 28.4 FP/G, the season simulation rated adding him the top move (+0.5 title).
+  - Better return dates and the level after a long absence are model work (pre-registered tests 5a and 5b, next).
+  - Until they land, Jack's own judgment can override the date, plainly labeled as his.
+- **Decision:**
+  - **Storage:** `player_prefs.out_season` (migration 0038).
+  - **Setter:** the player card's "Treat as out for the season", shown only while the player is ruled out (Out, IR or suspended). It saves at once and nothing goes to ESPN.
+  - **The loader:** `safeInjuries` attaches `outSeason` to that player's injury report (`withJacksCalls`).
+  - **The effect:** `absenceOf` then counts him out for the rest of the fantasy season everywhere injuries reach:
+    - Moves and the quick estimate;
+    - the season simulation and the Outlook;
+    - trades and the IL plan;
+    - the teammate context (his teammates are projected with him out).
+  - **It stops applying once ESPN lists him able to play** (day-to-day or active). Normal handling then resumes.
+  - **Labels:** "Out for the season (your call)" wherever the return label shows.
+- **Data honesty:**
+  - ESPN's own fields are never changed. The status log keeps recording ESPN's return date, and the roster key adds the call only for a player who has one.
+  - Setting or lifting it queues a simulation job ("You marked a player out for the season").
+- **Test:** `test/availability.test.ts`, "Jack's call: out for the season".
+
+## ADR-076: DARKO in the projection shown and used (2026-12-10)
+
+- **Why:** DARKO's pre-registered blend test (MODEL_CARD candidate D) passes on the logged games. On Dec 10: weight 0.6, held-out days 9.42 vs ours 9.55 (2,545 games). Jack approved wiring it in (Dec 10).
+- **Decision:** for players DARKO projects, the projection shown and used is (1 − w) × ours + w × DARKO.
+  - **The weight:** w is the nightly test's weight while it passes, and 0 when it doesn't (`darkoWeight`). This is the same rule as the props blend.
+  - **The mix that passed:** our full projection (context, environment, defense) with DARKO's latest daily run, scored with the league's settings (`darkoToday`, read from `projection_snapshots`).
+  - **Where:**
+    - `bestPerGame` (Today, Week, Waivers, matchup snapshots);
+    - the player card's next-game and live pregame numbers.
+  - **Where not, yet:** the season simulation and rest-of-season values keep our model. The test covers single games; extending further is its own change.
+  - **The props blend:** if it later passes, it applies on top of the DARKO mix. That combination has never been tested together and needs its own test first.
+- **Late news:** DARKO is a morning number. A teammate ruled out at 5 PM moves only our share (40% at w 0.6). A dynamic mix that shifts weight toward ours after late news is a separate pre-registered test.
+- **Logging is unchanged:** `pregame_projections.model_fppg` stays our model alone, so the accuracy table and every test keep grading ours, DARKO and the mix separately.
+- **Cost:** one small read of DARKO's saved run per server instance per hour, and only while w > 0. The weight is read once after each nightly run.
+- **Test:** `test/accuracy.test.ts`, "mixes in DARKO …".

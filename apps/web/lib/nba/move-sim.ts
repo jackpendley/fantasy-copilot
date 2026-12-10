@@ -150,6 +150,7 @@ export async function simulateMoves(
       fromDay: setup.fromDay,
       bankedNow: setup.bankedNow,
       injured,
+      protect: setup.protect,
       seasons,
     }).input;
   };

@@ -2,7 +2,7 @@
 
 ## Where things stand
 
-**Live** at **https://fantasycopilot.vercel.app** (Vercel Pro until Jack downgrades to Hobby, audited safe Dec 10; Neon Launch, Free planned). Production runs main.
+**Live** at **https://fantasycopilot.vercel.app** (Vercel Hobby since Dec 10, audited after the switch: COMPUTE §16; Neon Launch, Free planned). Production runs main.
 
 **Production health (Dec 10, from Settings):**
 
@@ -73,7 +73,7 @@ Jack asked for the plan audit, a baseline and the improvements, merging the clea
 
 ## Waiting on Jack
 
-- **Plans (Dec 10):** Vercel Pro → Hobby today (the Dec 10 – Jan 10 cycle wasn't invoiced yet; cancel if the dialog asks to move or delete the database). Neon Launch → Free a few days later, outside game time.
+- **Plans:** Vercel is on Hobby since Dec 10 (no December charge). Neon Launch → Free a few days later, outside game time.
 - **Phone data:** use the home-screen app as usual; Settings → Performance now shows its page speed apart.
 
 0. **Injury tests (Dec 11):**

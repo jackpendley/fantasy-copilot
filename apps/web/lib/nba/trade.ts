@@ -199,7 +199,9 @@ export function teamValue(roster: RosterPlayer[], ctx: ValueContext): TeamValue 
     if (!s || (withRoom && !s.room)) {
       orders[ph] ??= players.map((_, i) => i).sort((a, b) => vOn(b, d) - vOn(a, d));
       const { seated, room } = seatGreedy(orders[ph], slotsOf, ctx.openSlots, withRoom, mask);
-      s = { starters: seated, room };
+      // The room only when it was counted: a set first solved without it (the IR cut's cost)
+      // is solved again where the season's days count it.
+      s = { starters: seated, room: withRoom ? room : undefined };
       memo.set(key, s);
     }
     return s;

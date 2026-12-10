@@ -4,4 +4,4 @@
 delete from web_vitals a
   using web_vitals b
   where a.id < b.id and a.at = b.at and a.route = b.route and a.metric = b.metric;
-create unique index web_vitals_once on web_vitals (at, route, metric);
+create unique index if not exists web_vitals_once on web_vitals (at, route, metric);

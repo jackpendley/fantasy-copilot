@@ -93,7 +93,7 @@ export interface RosterPlayer {
   };
   /**
    * After a long absence, his first games' share of the projection from each day on (set by
-   * the app; ADR-076, MODEL_CARD test 5b).
+   * the app; ADR-077, MODEL_CARD test 5b).
    */
   returnRamp?: { day: number; factor: number }[];
   /** Current lineup slot name, e.g. "UTIL", "BE", "IR". */

@@ -1,4 +1,4 @@
-// The first games after a long absence score below the projection (ADR-076; MODEL_CARD test 5b,
+// The first games after a long absence score below the projection (ADR-077; MODEL_CARD test 5b,
 // passed 2026-12-11). After missing 15 or more of his team's games in a row, a player's next 10
 // games are projected at f of today's projection: 0.689 for games 1-2, 0.909 for 3-5, 0.976 for
 // 6-10 (refitted on 22 seasons). Attached to the player as day steps (RosterPlayer.returnRamp),

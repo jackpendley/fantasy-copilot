@@ -8,7 +8,7 @@ const played = (days: number[]) => ({
   games: days.map((d) => ({ gameId: d, scoringPeriodId: d, points: 20, line: { MIN: 30 } })),
 });
 
-describe("returnRamp (ADR-076, test 5b)", () => {
+describe("returnRamp (ADR-077, test 5b)", () => {
   it("f by game since the return", () => {
     expect([1, 2, 3, 5, 6, 10, 11].map(rampFactor)).toEqual([
       0.6888, 0.6888, 0.9092, 0.9092, 0.9762, 0.9762, 1,

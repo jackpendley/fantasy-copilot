@@ -140,6 +140,16 @@ function main() {
   if (process.env.DRY) return;
 
   const test = TEST.flatMap((s) => units(s, scoring, ESPN));
+  if (process.env.EXPORT) {
+    // Shipping (as registered): f refitted on every season, fit and test.
+    const all = [...fit, ...test];
+    const pooled = BUCKETS.map((b) => {
+      const us = all.filter((u) => bucket(u.j) === b);
+      return `${b} ${(us.reduce((a, u) => a + u.fp, 0) / us.reduce((a, u) => a + u.base, 0)).toFixed(4)} (${us.length})`;
+    });
+    console.log(`f refitted on all ${FIT.length + TEST.length} seasons: ${pooled.join(" · ")}`);
+    return;
+  }
   console.log(`Test 2018-19 to 2025-26: ${count(test)}\n`);
   const cand = (u: Unit) => u.base * f[bucket(u.j)];
   const table = (label: string, us: Unit[]) => {

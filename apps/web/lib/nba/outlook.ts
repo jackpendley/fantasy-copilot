@@ -48,7 +48,11 @@ export function managerActivity(current: Counts, prior: Counts, daysPlayed: numb
 function changesOf(p: RosterPlayer, fppg: number): Pick<SimPlayer, "changes"> {
   const tr = p.teammateReturn;
   const days = [
-    ...new Set([...(tr ? [tr.day] : []), ...(p.context?.days.map((d) => d.day) ?? [])]),
+    ...new Set([
+      ...(tr ? [tr.day] : []),
+      ...(p.context?.days.map((d) => d.day) ?? []),
+      ...(p.returnRamp?.map((d) => d.day) ?? []),
+    ]),
   ].sort((a, b) => a - b);
   if (!days.length) return {};
   const on = (d: number) => (tr && d >= tr.day ? afterReturn(fppg, tr) : fppg) * factorOn(p, d);

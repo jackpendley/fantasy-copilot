@@ -58,7 +58,11 @@ Jack saw add suggestions for players who won't play: Butler, Jalen Williams and 
 
 ## Waiting on Jack
 
-0. **Porzingis:** mark him out for the season on his card if you still expect that (ADR-075). Nothing is set yet.
+0. **Injury tests (Dec 11):**
+   - **Run Part L of test 5a.** It reads the database, prints aggregates only and is read-only. Put `DATABASE_URL` in `apps/web/.env.local`, then:
+     `cd apps/web && LIVE=1 node --env-file=.env.local --conditions=react-server --import tsx scripts/backtest-absence-length.ts`
+   - **Approve shipping 5b** (passed; MODEL_CARD).
+   - Jack wants the app, not a manual flag, to conclude long absences. ADR-075's flag stays only as an override.
 
 1. **DARKO in the blend:**
    - Its test still passes: weight 0.6, 9.42 vs 9.55 on 2,545 games.
@@ -71,18 +75,16 @@ Jack saw add suggestions for players who won't play: Butler, Jalen Williams and 
 
 ## Next tasks
 
-0. **Injury inputs (Jack, Dec 7: "bugs now, tests next").** Pre-register each in MODEL_CARD before reading any data, then its own PR:
-   - **5a. Return dates.**
-     - **Data:** `status_events`. ESPN's `return_date` and detail text since Oct 27, every player on the feed (`everyInjury`), plus the official report's reasons.
-     - **Baseline:** ESPN's date.
-     - **Candidate signals:** how often the date has slid, days already out, the official report's reason, and text flags such as "indefinitely", "stepped away", "no timetable".
-     - **Metric:** error in games missed, walk-forward.
-   - **5b. Level after a long absence.**
-     - **Data:** box scores, 1993–2017 and 2024–26.
-     - **Baseline:** today's rule (ESPN preseason for a player with no games).
-     - **Candidates:** a blend with last season's FP/G, and a ramp for the first games back after 20+ missed.
-     - **Must also beat:** ESPN and a simple baseline. Relates to the pending DARKO decision.
-   - Both need the same error-measure decision as the bench-minutes test.
+0. **Injury inputs (pre-registered #248; results in MODEL_CARD; harnesses in #250).**
+   - **5a, Part H: passes.** The official report's reason with games already missed beats games-missed alone on 2025-26 (squared −0.78, absolute −0.20; both intervals below 0). The model is frozen in `lib/nba/models/absence-length.json`.
+   - **5a, Part L:** against ESPN's dates on the 2026-27 log. It decides shipping. Waiting on Jack's run (see above); its code path was checked on a local synthetic database.
+   - **5b: passes.** Today's projection × f for the first games back after missing 15+ (f fit 2003-17: 0.633, 0.864, 0.947). On 2018-26: squared −6.69, absolute −0.54. Regulars: 22.7 actual vs 25.1 projected.
+   - **Ship 5b after approval:**
+     - refit f on all seasons;
+     - apply it to a player's first 10 games back in the week projection, `teamValue`, the simulator and the card. Each place counts games since the return.
+   - **Still to do:**
+     - 5b's comparison with ESPN's preseason projection, where `projection_snapshots` saved one (needs the database);
+     - a longer-horizon question: 5a's model covers the next 10 games. Concluding "out for the season" (Porzingis) needs evidence over the rest of the season: how often a player out 30+ games for personal reasons returns at all. Pre-register it first.
 
 1. **After Jack decides the measure:** pre-register the bench-minutes test (the context model + room-scaled minutes), with β, S and cap frozen from the exploration seasons.
    - Data: 1993-2003 box-score seasons, which no context test has evaluated, then a 2026-27 shadow.

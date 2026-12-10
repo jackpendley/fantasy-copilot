@@ -1883,6 +1883,56 @@ Jack (Dec 7) asked to re-evaluate the shipped changes now. The Model page shows 
   - Changed only by earlier games: −0.008 [−0.035, +0.019] (728).
   - Signed error: −0.13 with the model, −0.30 without.
   - Not separable from 0, and not a result.
+- **Dec 10 read:** +0.018 [−0.008, +0.043] (2,015 games, 359 players). Boost games +0.030 [−0.036, +0.096]; changed only by earlier games −0.012 [−0.036, +0.013]. Signed error −0.03 with the model, −0.19 without. Not a result.
+- **Amended (Jack, Dec 10):** a model change, either way, can be made mid-season, but only with Jack's approval after the evidence is presented. This replaces "the model isn't pulled mid-season" above. The Jan 15 judgment is unchanged.
+
+## Exploration: who gains when a regular sits, by role (2026-12-10, not a test)
+
+**Question (Jack, Dec 10):** the context model gives every teammate the same boost for an absence, by the absent player's share (twice for his position group). Jack's hypothesis: the gain follows the minutes each teammate picks up. Bench players with room should gain most, and starters near their minutes cap little.
+
+**Data:** the exploration seasons only (2017-18, 2018-19, 2025-26), so the test seasons stay unseen. Script: `apps/web/scripts/explore-absence-minutes.ts`.
+
+- 67,109 player-games: 35,185 with an absence the model counts, 31,924 without (the control).
+- **Full-strength minutes:** his last 10 games without a counted absence (all 10 if fewer than 3).
+- **Limit:** the logs hold only games a player played. A bench player kept on the bench (a DNP) is missing, so the gain from absences cutting DNPs isn't measured. The likely bias makes bench gains here too small.
+
+**1. The shipped model's misses (actual − projection), by full-strength minutes**
+
+Mean (median in brackets). "Same" means a counted absence in his position group. "No boost" is the model's full-strength projection without tonight's factor.
+
+| Minutes | Control       | Same: model   | Same: no boost | Other: model  | Other: no boost |
+| ------- | ------------- | ------------- | -------------- | ------------- | --------------- |
+| 0–15    | −0.63 (−2.09) | +1.73 (−0.41) | +2.56 (+0.29)  | +0.50 (−1.30) | +0.91 (−0.92)   |
+| 15–22   | −0.49 (−1.81) | +1.91 (+0.46) | +3.22 (+1.55)  | +0.36 (−0.92) | +0.99 (−0.32)   |
+| 22–28   | +0.33 (−0.58) | +1.04 (+0.07) | +2.79 (+1.76)  | +0.65 (−0.44) | +1.50 (+0.33)   |
+| 28–33   | +0.37 (−0.41) | +0.64 (−0.54) | +2.55 (+1.45)  | +0.32 (−0.31) | +1.34 (+0.64)   |
+| 33+     | −0.01 (−0.72) | +0.04 (−0.71) | +2.28 (+1.52)  | −0.31 (−1.26) | +0.94 (−0.01)   |
+
+**Reading:**
+
+- **Starters (28+ minutes):** the shipped boost is about right; misses match the control. Their gain comes from the rate, not minutes: they gain about 0.2 minutes or fewer.
+- **Bench players in the absent player's group:** under 22 minutes, they're under-projected by about 2.3 points against the control, in both the mean and the median. Jack's hypothesis holds for them.
+- **Other groups:** a smaller gap, about 1 point for bench players.
+
+**2. Minutes, against full strength minus the control's drift.** Same group: 0–15 +4.9, 15–22 +3.5, 22–28 +1.8, 28–33 +0.8, 33+ +0.7. Other groups: about 40% of that. The gain is roughly proportional to his room under 36 minutes.
+
+**3. Replacing tonight's factor with minutes alone is worse, in-sample:**
+
+- **Pure redistribution** (the absent player's minutes shared by room): |abs| +0.29 to +1.16; squared error also worse.
+- **Room-scaled minutes at his rate:** |abs| +0.08 or worse.
+- **Why:** starters lose the boost they need.
+
+**4. The shipped model plus room-scaled minutes for teammates (in-sample, not a test).**
+
+- **Form:** projection + β × (his minutes ÷ 30) × (S if same group) × max(0, cap − full-strength minutes) × his rate.
+- **β 0.02, S 2, cap 30:**
+  - |abs| +0.020 [+0.008, +0.033];
+  - squared −0.744 [−1.052, −0.436];
+  - signed error −0.80 → −0.56.
+- **β 0.04, S 2, cap 36:** |abs| +0.100, squared −0.831, signed −0.03.
+- **The same split as before:** the mean gets better and the average miss gets slightly worse. Bench players' fantasy points in these games are skewed: a few big nights, many ordinary ones. The average miss is lowest at the median, which sits below the mean. Squared error is lowest at the mean.
+
+**Not a result.** It's fitted and read on the same seasons. A test needs a pre-registration, including which error measure decides (a choice put to Jack, Dec 10).
 
 ## Draft-day projection accuracy (baseline for the projection-model work; method set 2026-11-06)
 

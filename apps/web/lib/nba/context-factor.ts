@@ -25,9 +25,17 @@ export interface PlayerContext {
   skipped?: SkippedTeammate[];
 }
 
-/** His factor on scoring period `sp` (1 without a context, or before its first day). */
-export function factorOn(p: { context?: PlayerContext }, sp: number): number {
+/**
+ * His factor on scoring period `sp`: the context's (1 without one, or before its first day),
+ * times his return ramp's (ADR-076; 1 without one).
+ */
+export function factorOn(
+  p: { context?: PlayerContext; returnRamp?: { day: number; factor: number }[] },
+  sp: number,
+): number {
   let f = 1;
   for (const d of p.context?.days ?? []) if (d.day <= sp) f = d.factor;
-  return f;
+  let r = 1;
+  for (const d of p.returnRamp ?? []) if (d.day <= sp) r = d.factor;
+  return f * r;
 }

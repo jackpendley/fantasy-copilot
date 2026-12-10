@@ -2221,6 +2221,25 @@ One evaluation, after the pre-registration merged (#248).
   - The frozen model was refitted with the fixed grouping. Part H is unchanged in substance: squared −0.778 [−1.174, −0.383], absolute −0.200 [−0.262, −0.138].
 - **Run 2** is the evaluation. Run 1's numbers stay here.
 
+### Part L, run 2 (2026-12-11): neither candidate passes; ESPN's dates stay
+
+Run with the fixed harness (#259) through `GET /api/model/absence-length`.
+
+- **Coverage:** listedOut 1,671, kept 1,618, noTeam 216, incomplete 506.
+- **Units:** 896 from 205 players.
+- **Groups:** other injury 532, major 208, rest 89, illness 45, personal 12, suspension 4, concussion 4, recondition 2.
+
+| Candidate (97.5%) | MSE ESPN | MSE cand. | Δ squared            | MAE ESPN | MAE cand. | Δ absolute           |
+| ----------------- | -------: | --------: | -------------------- | -------: | --------: | -------------------- |
+| C1 later of       |    10.81 |      7.71 | +1.14 [−0.97, +3.25] |     1.98 |      2.10 | +0.87 [+0.59, +1.15] |
+| C2 model only     |    10.81 |      9.46 | +2.09 [−0.08, +4.25] |     1.98 |      2.62 | +1.15 [+0.86, +1.43] |
+
+- **Reading:**
+  - Per player, ESPN's dates beat the historical model on this season's absences: absolute error is clearly worse for both candidates. Pooled squared error is lower for both, from a few long absences.
+  - The app keeps ESPN's dates (`absenceOf` unchanged).
+  - The 216 units still without a team are players ESPN no longer lists, or whose team changed.
+  - The "personal" group had only 12 units, too few to say anything.
+
 ## Pre-registration: test 5c — out for the rest of the season? (2026-12-11, before any outcome)
 
 **Why (Jack, Dec 11):** test 5a looks 10 games ahead, so it can push a return back but can't conclude "out for the season". Jack: Porzingis "is out indefinitely", so "this is just assumed". The app should reach that conclusion from the same signals, backed by evidence.

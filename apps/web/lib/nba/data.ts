@@ -42,6 +42,7 @@ import { storedContext } from "./context-run";
 import { officialOut } from "./official-report";
 import { withJacksCalls } from "./availability";
 import { loadPrefs } from "./prefs";
+import { withReturnRamps } from "./return-ramp";
 
 /** How long each read is reused: rosters and matchups, live scores, slower feeds. */
 const LEAGUE_FETCH = memoFetch(20_000);
@@ -166,12 +167,17 @@ async function readLeague(scoringPeriodId: number, ymd: string) {
       today: scoringPeriodId,
     });
   const attach = (roster: RosterPlayer[]) =>
-    withContext(
-      withTeammateReturns(roster, returns, injuries.list, scoringPeriodId, everyone),
-      context,
-      outUntil ?? (() => null),
-      scoringPeriodId,
+    withReturnRamps(
+      withContext(
+        withTeammateReturns(roster, returns, injuries.list, scoringPeriodId, everyone),
+        context,
+        outUntil ?? (() => null),
+        scoringPeriodId,
+        injuries.list,
+      ),
+      games,
       injuries.list,
+      scoringPeriodId,
     );
   const teams = parsed.map((t) => ({ ...t, roster: attach(t.roster) }));
   const me = teams.find((t) => t.id === teamId);
@@ -236,17 +242,25 @@ async function readFreeAgents(scoringPeriodId: number, limit = 250) {
     storedContext(),
   ]);
   const free = parseFreeAgents(raw, cfg.season);
-  if (!returns.length && !context) return free;
-  const fixed = await withContextFor(
-    withTeammateReturns(
-      free.map((f) => f.player),
-      returns,
+  const games = await nbaSchedule(leagueSeason()).catch(() => []);
+  const withRamps = (players: RosterPlayer[]) =>
+    withReturnRamps(players, games, injuries.list, scoringPeriodId);
+  if (!returns.length && !context) {
+    const ramped = withRamps(free.map((f) => f.player));
+    return free.map((f, i) => ({ ...f, player: ramped[i]! }));
+  }
+  const fixed = withRamps(
+    await withContextFor(
+      withTeammateReturns(
+        free.map((f) => f.player),
+        returns,
+        injuries.list,
+        scoringPeriodId,
+      ),
+      context,
       injuries.list,
       scoringPeriodId,
     ),
-    context,
-    injuries.list,
-    scoringPeriodId,
   );
   return free.map((f, i) => ({ ...f, player: fixed[i]! }));
 }

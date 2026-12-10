@@ -91,6 +91,11 @@ export interface RosterPlayer {
     }[];
     skipped?: { name: string; reason: string }[];
   };
+  /**
+   * After a long absence, his first games' share of the projection from each day on (set by
+   * the app; ADR-076, MODEL_CARD test 5b).
+   */
+  returnRamp?: { day: number; factor: number }[];
   /** Current lineup slot name, e.g. "UTIL", "BE", "IR". */
   slot: string | null;
   /** ESPN's injury status (ACTIVE, DAY_TO_DAY, OUT, ...). */

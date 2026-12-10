@@ -542,6 +542,8 @@ function NextTab({ card }: { card: PlayerCardData }) {
           , and which of his team&apos;s regulars are out
           {p.context.out.length > 0 &&
             ` (+${Math.round((p.context.factor - 1) * 100)}%: ${p.context.out.map(outLabel).join("; ")})`}
+          {p.returnFactor !== 1 &&
+            `, and his first games back after missing 15+ of his team's games (×${p.returnFactor.toFixed(2)}: players score below their projection then, tested on 22 seasons)`}
           .
           {p.context.skipped.length > 0 &&
             ` Not counted: ${p.context.skipped.map((s) => `${s.name} (${s.reason})`).join(", ")}.`}{" "}

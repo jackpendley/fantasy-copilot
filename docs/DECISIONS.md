@@ -1193,3 +1193,30 @@
 - **Logging is unchanged:** `pregame_projections.model_fppg` stays our model alone, so the accuracy table and every test keep grading ours, DARKO and the mix separately.
 - **Cost:** one small read of DARKO's saved run per server instance per hour, and only while w > 0. The weight is read once after each nightly run.
 - **Test:** `test/accuracy.test.ts`, "mixes in DARKO …".
+
+## ADR-076: a player's first games after a long absence are projected lower (2026-12-11)
+
+- **Why:**
+  - Jack (Dec 11): a player back from a long absence "wouldn't … be the Porzingis he's always been."
+  - Test 5b (MODEL_CARD, pre-registered #248) passed. On 2018-19 to 2025-26 (1,297 returns, held out), scaling today's projection cut squared error −6.69 [−8.88, −4.50] and absolute error −0.54 [−0.62, −0.45]. Regulars (20+ FP/G last season) scored 22.7 against 25.1 projected.
+  - Jack approved shipping it (Dec 11).
+- **Decision:** after he misses 15 or more of his team's games in a row, his next 10 games are projected at f of today's projection. f was refitted on all 22 seasons, as registered:
+
+  | Games since the return |     f |
+  | ---------------------- | ----: |
+  | 1–2                    | 0.689 |
+  | 3–5                    | 0.909 |
+  | 6–10                   | 0.976 |
+
+- **When it applies:**
+  - **Out now:** if the games he has missed, plus those until his expected return (ESPN's date, or Jack's out-for-the-season call), make 15 or more, it applies to his first 10 team games from that return.
+  - **Already back:** it applies to the rest of his 10.
+- **How:**
+  - `lib/nba/return-ramp.ts` attaches day steps (`RosterPlayer.returnRamp`) when the league and free agents load.
+  - `factorOn` multiplies them in, so the week projection, season value (Moves, trades), the simulator (its change days include them) and the card all count it.
+  - The card's explanation names it ("×0.69 …").
+- **Not changed:** players whose absence ended 10 or more games ago; anyone who never missed 15 in a row.
+- **Related tests, not shipped:**
+  - 5a Part L: ESPN's return dates beat the historical model this season.
+  - 5c: the app doesn't conclude "out for the season" by itself; personal absences were too few and too variable.
+  - Jack's out-for-the-season call (ADR-075) remains the way to say so.

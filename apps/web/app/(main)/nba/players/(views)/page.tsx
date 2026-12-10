@@ -450,7 +450,7 @@ export default async function MovesPage({
         }`}
       </p>
 
-      <IlPlanNote plan={ilReturnPlan(v.data.ahead.me, v.data, v.sp)} />
+      <IlPlanNote plan={ilReturnPlan(v.data.ahead.me, v.data, v.sp, v.inputs.noDrop)} />
 
       {onWaivers.length > 0 && nextClear && (
         <Callout tone="info">

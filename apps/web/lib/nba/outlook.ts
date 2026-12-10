@@ -82,10 +82,12 @@ export function simRoster(
   roster: RosterPlayer[],
   ctx: ValueContext,
   injured?: Map<number, { outUntil: number }>,
+  /** Jack's Never drop list, on Jack's roster only: the return never cuts them. */
+  keep?: ReadonlySet<number>,
 ): { roster: SimPlayer[]; irCut?: number } {
   const reserve = roster.find((p) => p.slot === "IR");
   const irCut = reserve
-    ? teamValue(roster, ctx).activations.find((x) => x.player.id === reserve.id)?.drop?.id
+    ? teamValue(roster, ctx, keep).activations.find((x) => x.player.id === reserve.id)?.drop?.id
     : undefined;
   return {
     roster: roster.map((p) => toSimPlayer(p, injured?.get(p.id)?.outUntil)),
@@ -121,6 +123,8 @@ export interface OutlookArgs {
   fromDay: number;
   /** Known injuries: first day each player can play again. */
   injured?: Map<number, { outUntil: number }>;
+  /** Jack's team and his Never drop list: an IR return on his roster never cuts them. */
+  protect?: { teamId: number; noDrop: ReadonlySet<number> };
   /**
    * A run during the day starts from tomorrow: today's week banks each team's live points plus
    * the expected rest of today, in place of ESPN's settled totals.
@@ -152,7 +156,8 @@ export function buildOutlookInput(a: OutlookArgs): {
     const sameOwner = prev && prev.ownerId && prev.ownerId === t.ownerId ? prev.activity : null;
     const act = managerActivity(t.activity, sameOwner, a.fromDay - 1);
     activity.set(t.id, act);
-    const { roster, irCut } = simRoster(t.roster, ctx, a.injured);
+    const keep = t.id === a.protect?.teamId ? a.protect.noDrop : undefined;
+    const { roster, irCut } = simRoster(t.roster, ctx, a.injured, keep);
     return { id: t.id, roster, ...act, ...(irCut != null ? { irCut } : {}) };
   });
 

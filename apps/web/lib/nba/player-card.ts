@@ -135,7 +135,7 @@ export interface PlayerCardData {
      * says so, and those listed out today who don't count, with why.
      */
     context: { factor: number; out: OutTeammate[]; skipped: SkippedTeammate[] };
-    /** His first games back after a long absence (ADR-076): this game's share (1 = none). */
+    /** His first games back after a long absence (ADR-077): this game's share (1 = none). */
     returnFactor: number;
     /** Minutes our model expects (minutes x rate), when it has them. */
     minutes: number | null;
@@ -318,7 +318,7 @@ export async function loadPlayerCard(
         `${opponentId}|${pl.positions[0]}`
       ] ?? 0)
     : 0;
-  // His first games back after a long absence (ADR-076): the ramp's share for that game.
+  // His first games back after a long absence (ADR-077): the ramp's share for that game.
   const returnFactor = factorOn({ returnRamp: pl.returnRamp }, nextGame?.scoringPeriodId ?? sp);
   // Regulars out of his team for that game (the context-aware projection).
   const contextDay = pl.context?.days.findLast((d) => d.day <= (nextGame?.scoringPeriodId ?? sp));

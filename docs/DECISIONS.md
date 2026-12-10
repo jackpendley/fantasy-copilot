@@ -1194,7 +1194,7 @@
 - **Cost:** one small read of DARKO's saved run per server instance per hour, and only while w > 0. The weight is read once after each nightly run.
 - **Test:** `test/accuracy.test.ts`, "mixes in DARKO …".
 
-## ADR-076: a player's first games after a long absence are projected lower (2026-12-11)
+## ADR-077: a player's first games after a long absence are projected lower (2026-12-11)
 
 - **Why:**
   - Jack (Dec 11): a player back from a long absence "wouldn't … be the Porzingis he's always been."

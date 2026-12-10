@@ -27,7 +27,7 @@ export interface PlayerContext {
 
 /**
  * His factor on scoring period `sp`: the context's (1 without one, or before its first day),
- * times his return ramp's (ADR-076; 1 without one).
+ * times his return ramp's (ADR-077; 1 without one).
  */
 export function factorOn(
   p: { context?: PlayerContext; returnRamp?: { day: number; factor: number }[] },

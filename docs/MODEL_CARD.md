@@ -2123,6 +2123,36 @@ One evaluation, after the pre-registration merged (#248).
 
 **Harness:** `apps/web/scripts/backtest-return-level.ts`.
 
+### Test 5b result (2026-12-11): passes
+
+One evaluation, after the pre-registration merged (#248). `f` was printed from the fit seasons before the test seasons were read:
+
+- games 1–2: **0.633**;
+- games 3–5: **0.864**;
+- games 6–10: **0.947**.
+
+Fit: 12,330 games, 1,563 returns. Test: 10,017 games, 1,297 returns (2018-19 to 2025-26).
+
+| Test units                         |  Games | Returns | Actual | Baseline | Δ squared (95%)          | Δ absolute (95%)            |
+| ---------------------------------- | -----: | ------: | -----: | -------: | ------------------------ | --------------------------- |
+| **All (the decision)**             | 10,017 |   1,297 |  10.86 |    11.79 | **−6.69 [−8.88, −4.50]** | **−0.535 [−0.620, −0.450]** |
+| Mid-season                         |  6,276 |     830 |  11.55 |    12.27 | −5.16 [−8.07, −2.25]     | −0.457 [−0.569, −0.345]     |
+| Season-opening                     |  3,741 |     568 |   9.71 |    10.98 | −10.72 [−13.97, −7.47]   | −0.760 [−0.899, −0.620]     |
+| Games 1–2                          |  2,617 |   1,295 |   8.61 |    11.59 | −19.47 [−25.56, −13.38]  | −1.196 [−1.402, −0.989]     |
+| Games 3–5                          |  3,339 |   1,150 |  10.89 |    11.41 | −0.42 [−2.28, 1.44]      | −0.234 [−0.299, −0.169]     |
+| Games 6–10                         |  4,061 |     914 |  12.30 |    12.23 | +0.11 [−0.70, 0.91]      | −0.048 [−0.075, −0.021]     |
+| Last season ≥ 20 FP/G (added*)     |  1,434 |     160 |  22.66 |    25.10 | −14.48 [−27.04, −1.92]   | −0.695 [−1.095, −0.295]     |
+| ≥ 20 FP/G, season-opening (added*) |    296 |      33 |  19.24 |    22.38 | −28.79 [−52.68, −4.91]   | −0.977 [−1.790, −0.164]     |
+
+- **\* Added after the pre-registration and before the test was judged, reported only.** The edit adding these two rows failed on the first run, which printed every other row. A second run, identical on all the rows above, printed them.
+- **The simple baseline** (last season's FP/G) is much worse than today's projection: squared +19.47 [15.37, 23.57].
+- **Reading:**
+  - The drop is real and mostly in the first two games back. The test seasons' own ratios are 0.743, 0.954 and 1.006, so the older fit seasons overstate it a little in games 3–10.
+  - As registered, `f` is refitted on all seasons before shipping.
+  - Regulars and season-opening absences show it as clearly as everyone.
+- **ESPN's projection** isn't in these seasons. The 2026-27 comparison where `projection_snapshots` saved one is still to run (it needs the database).
+- **Harness:** `apps/web/scripts/backtest-return-level.ts`. `scripts/teammate-context.ts playerGames` gained an optional `minSo` (default 5, unchanged elsewhere) so that a return's first games count.
+
 ## Draft-day projection accuracy (baseline for the projection-model work; method set 2026-11-06)
 
 **What:** our pre-draft FP/G projections (`apps/draft-nba/dist/rankings.csv`, uploaded in Settings, stored privately) against this season's actual FP/G. The comparison is shown live on Players → Draft.

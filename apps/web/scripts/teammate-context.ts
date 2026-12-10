@@ -106,6 +106,8 @@ export function playerGames(
   scoring: ScoringMap,
   cache = CACHE,
   withPrior = false,
+  /** Games he must have played this season before a row counts (5; test 5b uses 0). */
+  minSo = MIN_SO,
 ): PlayerGame[] {
   const fpOf = (g: GameLogEntry) => fantasyPoints(withDerived(g.line), scoring);
   const read = (f: string): GameLogEntry[] => JSON.parse(readFileSync(new URL(f, cache), "utf8"));
@@ -200,7 +202,7 @@ export function playerGames(
   const rows: PlayerGame[] = [];
   for (const [p, gs] of logs) {
     const prior = priors.get(p) ?? null;
-    for (let i = MIN_SO; i < gs.length; i++) {
+    for (let i = minSo; i < gs.length; i++) {
       const g = gs[i]!;
       if (!sideTeam.get(g.side)) continue;
       const so = gs.slice(0, i);

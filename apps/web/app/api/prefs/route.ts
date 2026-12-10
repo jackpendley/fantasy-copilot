@@ -1,5 +1,5 @@
-// Protect a player or lift it (ADR-060): "Not for trade" or "Never drop". Changes only the
-// app's suggestions; nothing is sent to ESPN.
+// Protect a player or lift it (ADR-060): "Not for trade" or "Never drop"; or mark a ruled-out
+// player out for the season (ADR-075). Changes only the app's numbers; nothing goes to ESPN.
 
 import { after, NextResponse, type NextRequest } from "next/server";
 import { forgetResponses } from "@/lib/fetch-memo";
@@ -16,17 +16,26 @@ export async function POST(request: NextRequest) {
   if (
     !Number.isInteger(playerId) ||
     playerId <= 0 ||
-    (field !== "noTrade" && field !== "noDrop") ||
+    (field !== "noTrade" && field !== "noDrop" && field !== "outSeason") ||
     typeof on !== "boolean"
   ) {
     return NextResponse.json(
-      { error: 'playerId, field ("noTrade" or "noDrop") and on (true/false) are required' },
+      {
+        error:
+          'playerId, field ("noTrade", "noDrop" or "outSeason") and on (true/false) are required',
+      },
       { status: 400 },
     );
   }
   await setPref(playerId, field, on);
   forgetResponses();
   // The moves and trade ideas to check have changed: re-check them.
-  after(() => refreshLogged("You changed your protected players"));
+  after(() =>
+    refreshLogged(
+      field === "outSeason"
+        ? "You marked a player out for the season"
+        : "You changed your protected players",
+    ),
+  );
   return NextResponse.json({ ok: true });
 }

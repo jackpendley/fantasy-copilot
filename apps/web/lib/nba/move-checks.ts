@@ -55,9 +55,15 @@ export function shortlist(v: WaiverView): StreamOption[] {
  */
 export function rosterKeyOf(
   roster: Pick<RosterPlayer, "id" | "slot" | "injuryStatus">[],
-  injuries: Pick<InjuryReport, "playerId" | "status" | "returnDate">[],
+  injuries: (Pick<InjuryReport, "playerId" | "status" | "returnDate"> & { outSeason?: boolean })[],
 ): string {
-  const news = new Map(injuries.map((i) => [i.playerId, [i.status, i.returnDate ?? null]]));
+  // Jack's out-for-the-season call is news too (ADR-075); keys without one are as before.
+  const news = new Map(
+    injuries.map((i) => [
+      i.playerId,
+      i.outSeason ? [i.status, i.returnDate ?? null, true] : [i.status, i.returnDate ?? null],
+    ]),
+  );
   const players = roster.map((p) => [p.id, p.slot === "IR" ? "IR" : ""]).sort();
   const status = roster.map((p) => [p.id, p.injuryStatus ?? null, news.get(p.id) ?? null]).sort();
   return `${fingerprintOf(players)}.${fingerprintOf(status)}`;

@@ -102,7 +102,12 @@ export interface PlayerCardData {
   proTeam: string;
   positions: string[];
   status: string;
-  injury: { note: string; back: string | null } | null;
+  injury: {
+    note: string;
+    back: string | null;
+    /** Ruled out: whether Jack has called him out for the season (ADR-075); null otherwise. */
+    outSeason: boolean | null;
+  } | null;
   owner: string;
   mine: boolean;
   available: boolean;
@@ -442,7 +447,11 @@ export async function loadPlayerCard(
     positions: pl.positions,
     status: normalizeStatus(p.injury?.status ?? pl.injuryStatus),
     injury: p.injury
-      ? { note: p.injury.long || p.injury.short, back: absence ? returnLabel(absence) : null }
+      ? {
+          note: p.injury.long || p.injury.short,
+          back: absence ? returnLabel(absence) : null,
+          outSeason: absence ? Boolean(absence.byJack) : null,
+        }
       : null,
     owner: p.entry.owner,
     mine: p.entry.mine,

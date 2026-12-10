@@ -1151,3 +1151,24 @@
 - **Where:** grouping happens in the browser (`components/fc/best-moves.tsx`, from the live deep view), so cards regroup as a running check's numbers arrive.
 - **Without the worker** (quick checks on Vercel), nothing changes.
 - **Not changed:** the quick estimate still picks the candidates, and the order (title change first) stays.
+
+## ADR-075: "Out for the season" by Jack's call (2026-12-10)
+
+- **Why (Jack, Dec 7):** "Porzingis will not play this season unless new news comes out." ESPN lists his return as Jan 2. With that date and a preseason projection of 28.4 FP/G, the season simulation rated adding him the top move (+0.5 title).
+  - Better return dates and the level after a long absence are model work (pre-registered tests 5a and 5b, next).
+  - Until they land, Jack's own judgment can override the date, plainly labeled as his.
+- **Decision:**
+  - **Storage:** `player_prefs.out_season` (migration 0038).
+  - **Setter:** the player card's "Treat as out for the season", shown only while the player is ruled out (Out, IR or suspended). It saves at once and nothing goes to ESPN.
+  - **The loader:** `safeInjuries` attaches `outSeason` to that player's injury report (`withJacksCalls`).
+  - **The effect:** `absenceOf` then counts him out for the rest of the fantasy season everywhere injuries reach:
+    - Moves and the quick estimate;
+    - the season simulation and the Outlook;
+    - trades and the IL plan;
+    - the teammate context (his teammates are projected with him out).
+  - **It stops applying once ESPN lists him able to play** (day-to-day or active). Normal handling then resumes.
+  - **Labels:** "Out for the season (your call)" wherever the return label shows.
+- **Data honesty:**
+  - ESPN's own fields are never changed. The status log keeps recording ESPN's return date, and the roster key adds the call only for a player who has one.
+  - Setting or lifting it queues a simulation job ("You marked a player out for the season").
+- **Test:** `test/availability.test.ts`, "Jack's call: out for the season".

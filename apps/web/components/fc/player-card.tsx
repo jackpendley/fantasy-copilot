@@ -519,11 +519,14 @@ function NextTab({ card }: { card: PlayerCardData }) {
           </div>
         )}
         <p className="text-xs text-muted-foreground">
-          The number under his score is the most accurate source we have: our model until the Vegas
-          blend passes its accuracy test. Our model expects his minutes from this season (they move
-          fast when a role changes) times his points per minute, adjusted for the game&apos;s Vegas
-          total{p.environment !== 1 && ` (×${p.environment.toFixed(2)} for this game)`}, how the
-          opponent defends his position
+          The number under his score is the most accurate mix we have:{" "}
+          {p.darkoWeight > 0
+            ? `${Math.round((1 - p.darkoWeight) * 100)}% our model + ${Math.round(p.darkoWeight * 100)}% DARKO, the mix that passed its accuracy test (DARKO is a morning number; our part reacts to late news).`
+            : "our model (DARKO's share applies once its accuracy test passes and it projects him)."}{" "}
+          Our model expects his minutes from this season (they move fast when a role changes) times
+          his points per minute, adjusted for the game&apos;s Vegas total
+          {p.environment !== 1 && ` (×${p.environment.toFixed(2)} for this game)`}, how the opponent
+          defends his position
           {p.matchup !== 1 &&
             card.next &&
             ` (${card.next.opponent} ×${p.matchup.toFixed(2)} for ${card.positions[0]}s, ${p.matchupGames} player-games so far)`}
@@ -534,7 +537,7 @@ function NextTab({ card }: { card: PlayerCardData }) {
           {p.context.skipped.length > 0 &&
             ` Not counted: ${p.context.skipped.map((s) => `${s.name} (${s.reason})`).join(", ")}.`}{" "}
           Vegas posts player lines a few hours before tip and reflects late news. DARKO is a public
-          daily projection, shown for comparison.{" "}
+          daily projection, updated each morning.{" "}
           <Link href="/nba/model" className="text-primary hover:underline">
             Accuracy so far
           </Link>

@@ -425,6 +425,8 @@ DARKO can't be backtested: only today's projection is published. The daily snaps
 
 **Ships if** w > 0 and the interval is entirely below 0. It is evaluated nightly and shown on `/nba/model`. Passing it would then be wired into projections in its own PR.
 
+**Wired in (2026-12-10, Jack approved, ADR-076):** the test passed (weight 0.6, held-out 9.42 vs ours 9.55, 2,545 games). The shown and used projection follows the nightly weight while the test passes, and returns to ours alone if it stops passing.
+
 ### E. Opponent defense per stat
 
 **Today:** one factor per opponent and position scales the whole projection.

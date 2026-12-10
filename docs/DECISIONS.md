@@ -1172,3 +1172,19 @@
   - ESPN's own fields are never changed. The status log keeps recording ESPN's return date, and the roster key adds the call only for a player who has one.
   - Setting or lifting it queues a simulation job ("You marked a player out for the season").
 - **Test:** `test/availability.test.ts`, "Jack's call: out for the season".
+
+## ADR-076: DARKO in the projection shown and used (2026-12-10)
+
+- **Why:** DARKO's pre-registered blend test (MODEL_CARD candidate D) passes on the logged games. On Dec 10: weight 0.6, held-out days 9.42 vs ours 9.55 (2,545 games). Jack approved wiring it in (Dec 10).
+- **Decision:** for players DARKO projects, the projection shown and used is (1 − w) × ours + w × DARKO.
+  - **The weight:** w is the nightly test's weight while it passes, and 0 when it doesn't (`darkoWeight`). This is the same rule as the props blend.
+  - **The mix that passed:** our full projection (context, environment, defense) with DARKO's latest daily run, scored with the league's settings (`darkoToday`, read from `projection_snapshots`).
+  - **Where:**
+    - `bestPerGame` (Today, Week, Waivers, matchup snapshots);
+    - the player card's next-game and live pregame numbers.
+  - **Where not, yet:** the season simulation and rest-of-season values keep our model. The test covers single games; extending further is its own change.
+  - **The props blend:** if it later passes, it applies on top of the DARKO mix. That combination has never been tested together and needs its own test first.
+- **Late news:** DARKO is a morning number. A teammate ruled out at 5 PM moves only our share (40% at w 0.6). A dynamic mix that shifts weight toward ours after late news is a separate pre-registered test.
+- **Logging is unchanged:** `pregame_projections.model_fppg` stays our model alone, so the accuracy table and every test keep grading ours, DARKO and the mix separately.
+- **Cost:** one small read of DARKO's saved run per server instance per hour, and only while w > 0. The weight is read once after each nightly run.
+- **Test:** `test/accuracy.test.ts`, "mixes in DARKO …".

@@ -25,7 +25,7 @@ import { db, dbConfigured } from "@/lib/db";
 import { espnConfig } from "@/lib/env";
 import { memoFetch } from "@/lib/fetch-memo";
 import { fmtTip } from "@/lib/format";
-import { bestProjection, blendSetting } from "./accuracy";
+import { bestProjection, blendSetting, darkoWeight } from "./accuracy";
 import {
   darkoView,
   ensurePbpPlayers,
@@ -36,6 +36,7 @@ import {
   type PbpPlayer,
 } from "./advanced";
 import { absenceOf, absences, returnLabel } from "./availability";
+import { darkoToday } from "./darko-today";
 import { LAST_SCORING_PERIOD, dateForScoringPeriod, shortDay } from "./calendar";
 import {
   contributions,
@@ -116,8 +117,10 @@ export interface PlayerCardData {
   /** His next game that hasn't started (after his estimated return, if he's out). */
   next: (CardGame & { today: boolean }) | null;
   projection: {
-    /** The number shown under scores: the most accurate source (ours until a blend passes). */
+    /** The number shown under scores: ours mixed with DARKO and Vegas where their tests passed. */
     best: number;
+    /** DARKO's share of `best` (0 when it doesn't project him or its test isn't passing). */
+    darkoWeight: number;
     ours: number;
     espn: number | null;
     vegas: number | null;
@@ -278,6 +281,10 @@ export async function loadPlayerCard(
   // A fill-in's projection drops once the regular he replaced returns (ADR-064).
   const tr = pl.teammateReturn;
   const blendWeight = (await blendSetting().catch(() => null))?.weight ?? 0;
+  // DARKO's share while its test passes (ADR-076), with its latest saved run for him.
+  const dWeight = await darkoWeight().catch(() => 0);
+  const darkoFp =
+    dWeight > 0 ? ((await darkoToday(scoring).catch(() => new Map())).get(id) ?? null) : null;
 
   // Projections for the next game.
   const ours = model(nextGame?.scoringPeriodId ?? sp);
@@ -365,6 +372,8 @@ export async function loadPlayerCard(
         factorOn(pl, sp),
       null,
       blendWeight,
+      darkoFp,
+      dWeight,
     );
     const expectedMinutes =
       today.minutes ?? sum.minutes ?? pl.projection?.stats?.MIN ?? (line?.MIN || 30);
@@ -463,7 +472,10 @@ export async function loadPlayerCard(
         ours.fppg * environment * matchup * context.factor,
         vegas?.fppg ?? null,
         blendWeight,
+        darkoFp,
+        dWeight,
       ),
+      darkoWeight: darkoFp != null ? dWeight : 0,
       ours: ours.fppg * environment * matchup * context.factor,
       espn: pl.projection?.avg ?? null,
       vegas: vegas?.fppg ?? null,

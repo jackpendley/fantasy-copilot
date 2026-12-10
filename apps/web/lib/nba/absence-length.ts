@@ -42,7 +42,10 @@ export function absenceGroup(reason: string | null | undefined): AbsenceGroup | 
   if (r.startsWith("concussion")) return "concussion";
   if (r.startsWith("rest") || r.startsWith("coach's decision") || r.includes("injury management"))
     return "rest";
-  const type = r.includes(";") ? r.slice(r.indexOf(";") + 1) : r;
+  // The injury type: after ";" ("Injury/Illness - Left Thumb; Fracture", through 2025-26), or,
+  // in 2026-27's reports, which dropped the ";", everything after "Injury/Illness - ".
+  const body = r.startsWith("injury/illness - ") ? r.slice("injury/illness - ".length) : r;
+  const type = body.includes(";") ? body.slice(body.indexOf(";") + 1) : body;
   if (type.includes("illness")) return "illness";
   if (MAJOR.some((k) => type.includes(k))) return "major";
   return "other injury";

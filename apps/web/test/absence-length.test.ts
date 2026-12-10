@@ -22,6 +22,14 @@ describe("absenceGroup (test 5a's pre-registered groups)", () => {
     expect(absenceGroup("Injury/Illness - Left Ankle; Sprain")).toBe("other injury");
   });
 
+  it("reads 2026-27's reports, which dropped the ';' before the injury type", () => {
+    expect(absenceGroup("Injury/Illness - Left Calf Strain")).toBe("other injury");
+    expect(absenceGroup("Injury/Illness - Left 5th Metatarsal Fracture")).toBe("major");
+    expect(absenceGroup("Injury/Illness - Right ACL Repair / Surgery")).toBe("major");
+    expect(absenceGroup("Injury/Illness - Illness")).toBe("illness");
+    expect(absenceGroup("G League - On Assignment")).toBeNull();
+  });
+
   it("leaves out roster reasons that aren't absences", () => {
     expect(absenceGroup("G League - Two-Way")).toBeNull();
     expect(absenceGroup("Trade Pending")).toBeNull();

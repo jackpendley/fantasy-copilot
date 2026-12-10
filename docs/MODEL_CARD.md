@@ -2204,6 +2204,23 @@ One evaluation, after the pre-registration merged (#248).
   - the same comparison at H = 20 on the units it allows;
   - the Nov 6 lag candidate.
 
+### Part L, run 1 (2026-12-11): invalid, a harness bug; recorded before run 2
+
+- **Run through** `GET /api/model/absence-length` in production (the database isn't reachable from the dev machine).
+- **Coverage:** listedOut 1,670, kept 1,617, **noTeam 463**, incomplete 377; units 777 from 192 players.
+- **As computed:**
+  - C1 squared −0.93 [−1.64, −0.22], absolute +0.20 [+0.07, +0.33];
+  - C2 squared +3.41 [+1.10, +5.71], absolute +0.77 [+0.46, +1.08];
+  - neither passes.
+- **The bug, found from the group counts (681 of 777 units were "illness", against about 3% historically), not from which way the results leaned:**
+  - 2026-27's official reports dropped the ";" between body part and injury type ("Injury/Illness - Left Calf Strain"). The grouping then read every injury as an illness.
+  - Separately, 463 units had no team: players with no box-score row this season (out since opening night) couldn't be placed. That drops the long absences.
+- **Fixes (#259):**
+  - With no ";", the type is everything after "Injury/Illness - ". The old format parses as before.
+  - A player with no box-score row takes his current ESPN team.
+  - The frozen model was refitted with the fixed grouping. Part H is unchanged in substance: squared −0.778 [−1.174, −0.383], absolute −0.200 [−0.262, −0.138].
+- **Run 2** is the evaluation. Run 1's numbers stay here.
+
 ## Pre-registration: test 5c — out for the rest of the season? (2026-12-11, before any outcome)
 
 **Why (Jack, Dec 11):** test 5a looks 10 games ahead, so it can push a return back but can't conclude "out for the season". Jack: Porzingis "is out indefinitely", so "this is just assumed". The app should reach that conclusion from the same signals, backed by evidence.

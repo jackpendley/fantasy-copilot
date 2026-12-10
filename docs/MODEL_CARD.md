@@ -2024,6 +2024,36 @@ Mean (median in brackets). "Same" means a counted absence in his position group.
 - **Use:** Part L uses reason × duration if Part H passes, otherwise duration-only. Part H alone ships nothing.
 - **Harness:** `apps/web/scripts/backtest-absence-length.ts`, with game logs from `data/local/backtest/`.
 
+### Part H result (2026-12-11): passes
+
+One evaluation, after the pre-registration merged (#248).
+
+- **Data:**
+  - Reasons from the cached official reports. Outcomes from ESPN game logs of the 373 players in the current league's pool, so players who have since left the league are missing. Coverage: 2,471 of 2,474 test-season team games had a pre-tip report.
+  - Units, matched to a pool player:
+    - 2023-24: 3,231;
+    - 2024-25: 4,637;
+    - 2025-26: 5,440 (291 players).
+
+| Test 2025-26   | Duration-only | Reason × duration | Difference (95%, by player) |
+| -------------- | ------------: | ----------------: | --------------------------- |
+| Squared error  |        11.156 |            10.364 | −0.778 [−1.173, −0.382]     |
+| Absolute error |         2.962 |             2.744 | −0.199 [−0.261, −0.137]     |
+
+- **The groups that move it (test season, mean games missed of the next 10):**
+
+  | Group    | Actual | Duration-only | Reason × duration |
+  | -------- | -----: | ------------: | ----------------: |
+  | Major    |   8.41 |          7.05 |              8.21 |
+  | Illness  |   2.28 |          4.29 |              2.27 |
+  | Rest     |   3.33 |          4.51 |              2.72 |
+  | Personal |   5.87 |          5.68 |              3.75 |
+
+  Personal is the one the model got wrong: 2025-26's personal absences ran longer than the two fit seasons' (145 units).
+
+- **Games already missed** carries most of the signal on its own. A player who missed none so far missed 3.0 of the next 10; after 30 or more, 8.1.
+- **Part L's model:** frozen as `apps/web/lib/nba/models/absence-length.json`, refitted on all three seasons. Personal is then 4.73 on average.
+
 ### Part L: does it beat ESPN's date? (2026-27 live log; the decision)
 
 - **Data:**

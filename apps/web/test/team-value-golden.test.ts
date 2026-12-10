@@ -131,7 +131,8 @@ describe("teamValue and greedyLineup (golden)", () => {
         return [seed, from, shape(v), shape(moved)];
       });
     });
-    expect(fingerprint(results)).toBe("62e92c641ec810f4");
+    // Dec 10: the room (holes) changed when the IR cut's lineups stopped counting as roomless.
+    expect(fingerprint(results)).toBe("b70aea701e34b3ab");
   });
 
   it("leaves every lineup and its room as they were", () => {
@@ -155,5 +156,33 @@ describe("teamValue and greedyLineup (golden)", () => {
       return [l.starters.map((p) => p.id), l.room];
     });
     expect(fingerprint(results)).toBe("f55dc7ce59e06ef2");
+  });
+  it("counts the room each day as that day's lineup has it, IR returns and cuts included", () => {
+    // The day-by-day answer, from teamValue on one day at a time with the season's cuts made
+    // (the returning player in a bench spot, the cut player gone): no cut to weigh, no memo.
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const team = roster(seed);
+      const outUntil = new Map(
+        [team[12]!, team[13]!].map((p, i) => [p.id, { outUntil: 30 + 20 * i + seed }]),
+      );
+      const ctx = valueContext(games, SLOTS, 1, LAST, 20, outUntil);
+      const v = teamValue(team, ctx);
+      expect(v.activations.some((a) => a.drop)).toBe(true);
+      const total = { guard: 0, forward: 0, center: 0 };
+      for (let d = 1; d <= LAST; d++) {
+        const onDay = team
+          .filter((p) => !v.activations.some((a) => a.drop?.id === p.id && a.day <= d))
+          .map((p) =>
+            p.slot === "IR" && v.activations.some((a) => a.player.id === p.id && a.day <= d)
+              ? { ...p, slot: "BE" }
+              : p,
+          );
+        const day = teamValue(onDay, { ...ctx, fromDay: d, lastDay: d });
+        total.guard += day.holes.guard;
+        total.forward += day.holes.forward;
+        total.center += day.holes.center;
+      }
+      expect(v.holes).toEqual(total);
+    }
   });
 });

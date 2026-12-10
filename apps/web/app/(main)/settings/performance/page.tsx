@@ -34,6 +34,12 @@ const KINDS: TriggerKind[] = [
 const color = (i: number) => `var(--chart-${(i % 5) + 1})`;
 /** The job-health grid shows at most this many days (squares stay tappable on a phone). */
 const HEALTH_DAYS = 30;
+/** lib/vitals.ts DEVICES. */
+const DEVICE_LABEL: Record<string, string> = {
+  app: "Home-screen app",
+  phone: "Phone browser",
+  desktop: "Desktop",
+};
 
 function RangeLinks({ range }: { range: Range }) {
   return (
@@ -217,10 +223,21 @@ export default async function PerformancePage({
   });
   const longest = days.map((day) => ({ day, minutes: runnerOn.get(day)?.maxMinutes ?? null }));
 
-  // Page speed: p75 per route and metric.
-  const routes = [...new Set(perf.vitals.map((v) => v.route))].sort();
-  const vital = (route: string, metric: string) =>
-    perf.vitals.find((v) => v.route === route && v.metric === metric);
+  // Page speed: p75 per route, device and metric (the home-screen app first).
+  const DEVICE_ORDER: (string | null)[] = ["app", "phone", "desktop", null];
+  const rows = [
+    ...new Map(
+      perf.vitals.map((v) => [`${v.route}|${v.device}`, { route: v.route, device: v.device }]),
+    ).values(),
+  ].sort(
+    (a, b) =>
+      a.route.localeCompare(b.route) ||
+      DEVICE_ORDER.indexOf(a.device) - DEVICE_ORDER.indexOf(b.device),
+  );
+  const vital = (row: { route: string; device: string | null }, metric: string) =>
+    perf.vitals.find(
+      (v) => v.route === row.route && v.device === row.device && v.metric === metric,
+    );
   const vitalDays = days.map((day) => ({
     day,
     ...Object.fromEntries(
@@ -539,7 +556,7 @@ export default async function PerformancePage({
           </>
         }
       >
-        {routes.length ? (
+        {rows.length ? (
           <>
             <Lines
               data={vitalDays}
@@ -555,6 +572,7 @@ export default async function PerformancePage({
                 <thead className="text-muted-foreground">
                   <tr>
                     <th className="py-1 pr-2 text-left font-medium">Page</th>
+                    <th className="py-1 pr-2 text-left font-medium">Device</th>
                     {["LCP", "TTFB", "INP", "FCP", "CLS"].map((m) => (
                       <th key={m} className="py-1 pr-2 text-right font-medium">
                         {m}
@@ -564,11 +582,14 @@ export default async function PerformancePage({
                   </tr>
                 </thead>
                 <tbody>
-                  {routes.map((route) => (
-                    <tr key={route} className="border-t">
-                      <td className="py-1 pr-2">{route}</td>
+                  {rows.map((row) => (
+                    <tr key={`${row.route}|${row.device}`} className="border-t">
+                      <td className="py-1 pr-2">{row.route}</td>
+                      <td className="py-1 pr-2 whitespace-nowrap text-muted-foreground">
+                        {DEVICE_LABEL[row.device ?? ""] ?? "Not recorded"}
+                      </td>
                       {["LCP", "TTFB", "INP", "FCP", "CLS"].map((m) => {
-                        const v = vital(route, m);
+                        const v = vital(row, m);
                         return (
                           <td key={m} className="py-1 pr-2 text-right">
                             {v ? (
@@ -583,7 +604,7 @@ export default async function PerformancePage({
                         );
                       })}
                       <td className="py-1 text-right text-muted-foreground">
-                        {vital(route, "TTFB")?.n ?? vital(route, "LCP")?.n ?? 0}
+                        {vital(row, "TTFB")?.n ?? vital(row, "LCP")?.n ?? 0}
                       </td>
                     </tr>
                   ))}

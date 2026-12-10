@@ -25,14 +25,14 @@ describe("page-load measurements (Web Vitals)", () => {
       at,
     );
     expect(got).toEqual([
-      { at, route: "/nba/today", metric: "LCP", value: 1800, rating: "good" },
-      { at, route: "/nba/today", metric: "CLS", value: 0.02, rating: "good" },
+      { at, route: "/nba/today", metric: "LCP", value: 1800, rating: "good", device: null },
+      { at, route: "/nba/today", metric: "CLS", value: 0.02, rating: "good", device: null },
     ]);
     expect(parseVitals(null)).toEqual([]);
     expect(parseVitals({ route: 5, metrics: [] })).toEqual([]);
   });
 
-  it("reads the reports a browser kept, each with its page load's start", () => {
+  it("reads the reports a browser kept, each with its page load's start and device", () => {
     const now = new Date("2026-12-10T19:00:00Z");
     const load = now.getTime() - 3 * 3600_000;
     const got = parseVitals(
@@ -41,12 +41,14 @@ describe("page-load measurements (Web Vitals)", () => {
           {
             route: "/nba/week",
             at: load + 0.4,
+            device: "app",
             metrics: [{ name: "TTFB", value: 200, rating: "good" }],
           },
-          // A clock far off: the time it arrived instead.
+          // A clock far off: the time it arrived instead (and a device we don't know).
           {
             route: "/nba/today",
             at: now.getTime() + 3600_000,
+            device: "tv",
             metrics: [{ name: "LCP", value: 900, rating: "good" }],
           },
           { route: "/x", at: "soon", metrics: "none" },
@@ -55,8 +57,16 @@ describe("page-load measurements (Web Vitals)", () => {
       now,
     );
     expect(got).toEqual([
-      { at: new Date(load), route: "/nba/week", metric: "TTFB", value: 200, rating: "good" },
-      { at: now, route: "/nba/today", metric: "LCP", value: 900, rating: "good" },
+      {
+        at: new Date(load),
+        route: "/nba/week",
+        metric: "TTFB",
+        value: 200,
+        rating: "good",
+        device: "app",
+      },
+      // An unknown device: not recorded.
+      { at: now, route: "/nba/today", metric: "LCP", value: 900, rating: "good", device: null },
     ]);
   });
 

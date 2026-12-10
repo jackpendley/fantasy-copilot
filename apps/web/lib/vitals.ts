@@ -9,12 +9,18 @@ export const METRICS = ["TTFB", "FCP", "LCP", "INP", "CLS"] as const;
 export type Metric = (typeof METRICS)[number];
 const RATINGS = new Set(["good", "needs-improvement", "poor"]);
 
+/** Where a page was loaded: the home-screen app (standalone), a phone's browser, a desktop. */
+export const DEVICES = ["app", "phone", "desktop"] as const;
+export type Device = (typeof DEVICES)[number];
+
 export interface Vital {
   at: Date;
   route: string;
   metric: Metric;
   value: number;
   rating: string;
+  /** Null when the report didn't say (older pages). */
+  device: Device | null;
 }
 
 /** A page's pattern, not its address: "/nba/players/4066261" → "/nba/players/[id]". */
@@ -31,6 +37,7 @@ export function normalizeRoute(path: string): string {
 interface Report {
   route?: unknown;
   at?: unknown;
+  device?: unknown;
   metrics?: unknown;
 }
 
@@ -54,6 +61,7 @@ export function parseVitals(body: unknown, now = new Date()): Vital[] {
       t <= now.getTime() + 60_000 && t >= now.getTime() - MAX_AGE_MS
         ? new Date(Math.round(t))
         : now;
+    const device = DEVICES.includes(r.device as Device) ? (r.device as Device) : null;
     return r.metrics
       .slice(0, 10)
       .flatMap((m: { name?: unknown; value?: unknown; rating?: unknown }) =>
@@ -63,7 +71,7 @@ export function parseVitals(body: unknown, now = new Date()): Vital[] {
         m.value >= 0 &&
         typeof m.rating === "string" &&
         RATINGS.has(m.rating)
-          ? [{ at, route, metric: m.name as Metric, value: m.value, rating: m.rating }]
+          ? [{ at, route, metric: m.name as Metric, value: m.value, rating: m.rating, device }]
           : [],
       );
   });

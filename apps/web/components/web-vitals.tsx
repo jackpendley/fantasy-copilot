@@ -19,7 +19,18 @@ interface Report {
   route: string;
   /** When this page load started (ms): it names the load, so a report counts once. */
   at: number;
+  /** The home-screen app, a phone's browser, or a desktop (lib/vitals.ts DEVICES). */
+  device: string;
   metrics: { name: string; value: number; rating: string }[];
+}
+
+/** Where this page runs: the home-screen app (standalone), a touch screen, or a desktop. */
+function device(): string {
+  const standalone =
+    matchMedia("(display-mode: standalone)").matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  if (standalone) return "app";
+  return matchMedia("(pointer: coarse)").matches ? "phone" : "desktop";
 }
 
 let landing: string | null = null;
@@ -49,7 +60,12 @@ function keep(report: Report): boolean {
 
 function hidden() {
   if (!metrics.length) return;
-  const report = { route: landing ?? "/", at: Math.round(performance.timeOrigin), metrics };
+  const report = {
+    route: landing ?? "/",
+    at: Math.round(performance.timeOrigin),
+    device: device(),
+    metrics,
+  };
   if (keep(report)) return;
   const body = JSON.stringify({ reports: [report] });
   navigator.sendBeacon("/api/vitals", new Blob([body], { type: "application/json" }));

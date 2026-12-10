@@ -1112,3 +1112,14 @@
   - **Tiles:** Neon's pace against the budget and Free, the database's size, trigger to all checks, failed simulation runs, page LCP and TTFB. Each is rated good, watch or act by icon, word and color (`lib/perf-series.ts`: budgets, the 85% alert, the 20-minute target, Web Vitals' thresholds).
   - **Charts:** database compute and transfer per whole day colored by rating, the month so far against the budget and alert lines, awake hours, size, simulation speed by trigger, runners by outcome, background CPU, page speed by route, and a grid of every logged job's days (red for a failure, tap for why).
   - Each chart has "Show numbers". Every series is aggregated in SQL (`lib/perf-metrics.ts`).
+
+## ADR-072: the quick estimate's "rest of season" comes from the season value alone (2026-12-10)
+
+- **Why (Jack, Dec 7):** Moves suggested players who won't play: Jimmy Butler, Jalen Williams and Mark Williams ("Starts ~0 of his 0 games left"), and Scotty Pippen Jr. Each showed "this week −65 · rest of season +48 · ≈+0.11 wins".
+- **Cause:** ADR-027's `laterPts = seasonScore − deltaPts` subtracted this week's points from the week projection (`projectTeamWeek`) out of the season value (`teamValue`). The two models count this week differently:
+  - The week projection never applies an IR-return cut. Duren is back Dec 10 and the plan cuts Green, yet the week projection kept Green starting all week (−65). The season value counted his one start before the cut (about −17). The 48-point gap became phantom "later" value for any "drop Green" move.
+  - The week projection doesn't discount for expected missed games (`perGameValue`'s games share); the season value does.
+  - On the NBA Cup bye week the matchup counts nothing, so the phantom was the whole score. The deep check put these moves at about zero, but they were already on the list.
+- **Decision:** `teamValue` also totals the days up to `ctx.untilDay` (`TeamValue.early`). `laterPts` = the weighted season change minus its own part through this week. This week still counts once, through `deltaWin` from the week projection.
+- **Test:** `test/waivers.test.ts`, "an IR return during this week". A season-out add that drops the player the return cuts showed +51.6 later points before the fix and shows 0 now. It no longer reaches `best`.
+- **Not changed:** `seasonScore` and `rosDelta` (long-term list, drop order). The week projection still keeps an IR-return cut player all week (Matchup's projection); that's a separate accuracy question.

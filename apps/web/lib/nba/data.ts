@@ -75,21 +75,22 @@ const LEAGUE_VIEWS = ["mSettings", "mRoster", "mTeam", "mMatchupScore"];
  * Development override: ESPN_LEAGUE_FILE points at a saved league JSON (the same views),
  * so pages can be checked without ESPN cookies. Never set in production.
  */
-async function leagueJson(
-  scoringPeriodId: number,
-): Promise<{ raw: unknown; teamId: number; season: number }> {
+async function leagueJson(scoringPeriodId: number): Promise<{ raw: unknown; teamId: number }> {
   const file = process.env.ESPN_LEAGUE_FILE;
   if (file) {
     return {
       raw: JSON.parse(await readFile(file, "utf8")),
       teamId: Number(process.env.ESPN_TEAM_ID),
-      season: Number(process.env.ESPN_SEASON || 2027),
     };
   }
   const cfg = espnConfig();
   const raw = await fetchLeague(cfg, LEAGUE_VIEWS, { scoringPeriodId, fetchImpl: LEAGUE_FETCH });
-  return { raw, teamId: cfg.teamId, season: cfg.season };
+  return { raw, teamId: cfg.teamId };
 }
+
+/** The league's season (configured, so it's known before ESPN answers). */
+const leagueSeason = () =>
+  process.env.ESPN_LEAGUE_FILE ? Number(process.env.ESPN_SEASON || 2027) : espnConfig().season;
 
 /**
  * Every team's roster for tomorrow, as ESPN has it. A move made after today's roster lock (the
@@ -116,22 +117,25 @@ export const loadLeague = memoAsync(
 
 async function readLeague(scoringPeriodId: number, ymd: string) {
   const yyyymmdd = ymd.replace(/-/g, "");
-  const [{ raw, teamId, season }, ahead] = await Promise.all([
+  // The feeds and stored values don't depend on ESPN's league, so they're read while it loads
+  // (one round trip shorter). Awaited after it, so a failed league read still reports first.
+  const feeds = Promise.all([
+    nbaSchedule(leagueSeason()),
+    fetchScoreboard(yyyymmdd, LIVE_FETCH).catch(() => []),
+    safeInjuries(),
+    // Published on game days only; any failure just means no lineup info yet.
+    fetchDailyLineups(yyyymmdd, LINEUPS_FETCH).catch(() => null),
+    defenseTable().catch(() => null),
+    leagueTeamTotal(ymd).catch(() => null),
+    teammateReturnEffects(),
+    storedContext(),
+  ]);
+  feeds.catch(() => {});
+  const [{ raw, teamId }, ahead] = await Promise.all([
     leagueJson(scoringPeriodId),
     rostersAhead(scoringPeriodId),
   ]);
-  const [games, board, injuries, lineups, defense, leagueTotal, returns, context] =
-    await Promise.all([
-      nbaSchedule(season),
-      fetchScoreboard(yyyymmdd, LIVE_FETCH).catch(() => []),
-      safeInjuries(),
-      // Published on game days only; any failure just means no lineup info yet.
-      fetchDailyLineups(yyyymmdd, LINEUPS_FETCH).catch(() => null),
-      defenseTable().catch(() => null),
-      leagueTeamTotal(ymd).catch(() => null),
-      teammateReturnEffects(),
-      storedContext(),
-    ]);
+  const [games, board, injuries, lineups, defense, leagueTotal, returns, context] = await feeds;
   // Each game's line carries this season's league-average team total (the projection's
   // game-environment factor divides by it).
   const scoreboard = board.map((g) => ({ ...g, leagueTotal }));

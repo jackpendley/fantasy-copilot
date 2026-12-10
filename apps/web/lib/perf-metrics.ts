@@ -37,7 +37,8 @@ export interface Performance {
     cancelled: number;
     maxMinutes: number;
   }[];
-  vitals: { route: string; metric: string; p75: number; n: number }[];
+  /** By page and device (null: loads stored before the device was recorded). */
+  vitals: { route: string; device: string | null; metric: string; p75: number; n: number }[];
   vitalsDaily: { day: string; metric: string; p75: number }[];
   health: { job: string; day: string; runs: number; errors: number; error: string | null }[];
 }
@@ -81,10 +82,10 @@ export async function loadPerformance(range: Range, now = new Date()): Promise<P
       from runner_daily where day >= ${from}::date order by day
     `,
     sql<Performance["vitals"]>`
-      select route, metric,
+      select route, device, metric,
         percentile_cont(0.75) within group (order by value) as p75, count(*)::int as n
       from web_vitals where at >= ${since}
-      group by 1, 2 order by 1, 2
+      group by 1, 2, 3 order by 1, 2, 3
     `,
     sql<Performance["vitalsDaily"]>`
       select to_char((at at time zone ${HOME_TZ})::date, 'YYYY-MM-DD') as day, metric,

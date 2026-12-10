@@ -1116,6 +1116,7 @@
   - The browser keeps each page load's report (localStorage, up to 50) as the tab is hidden, and offers what it kept 10 seconds into its next visit.
   - The route stores them only within 4 minutes of that instance's last query (204: the browser forgets them), else answers 202 and the browser keeps them. A report that has waited a day is stored anyway, so at most one wake a day.
   - A load is named by when it started (`at`, the browser's clock), and is stored once however often it's offered (migration 0040). Without storage, the report goes as a beacon and is stored only if the database is awake.
+  - Each report says where the page ran (migration 0041): the home-screen app (standalone display mode, Jack's phone), a phone's browser, or a desktop. Settings → Performance lists page speed by page and device. Safari reports TTFB, FCP and, from Safari 26.2, LCP and INP; it never reports CLS.
 
 ## ADR-072: the quick estimate's "rest of season" comes from the season value alone (2026-12-10)
 

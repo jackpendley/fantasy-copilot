@@ -22,6 +22,7 @@ const offer = (reports: unknown[]) =>
 const report = (at: number) => ({
   route: "/nba/players/4066261",
   at,
+  device: "app",
   metrics: [
     { name: "TTFB", value: 180, rating: "good" },
     { name: "LCP", value: 1250, rating: "good" },
@@ -49,12 +50,12 @@ describe.skipIf(!url)("page-load reports (Postgres)", () => {
     expect((await offer([report(at)])).status).toBe(204);
     // The response was lost, say: the browser offers the same report again.
     expect((await offer([report(at), report(at + 5000)])).status).toBe(204);
-    const rows = await db()`select route, metric, at from web_vitals order by at, metric`;
-    expect(rows.map((r) => [r.route, r.metric, (r.at as Date).getTime() - at])).toEqual([
-      ["/nba/players/[id]", "LCP", 0],
-      ["/nba/players/[id]", "TTFB", 0],
-      ["/nba/players/[id]", "LCP", 5000],
-      ["/nba/players/[id]", "TTFB", 5000],
+    const rows = await db()`select route, device, metric, at from web_vitals order by at, metric`;
+    expect(rows.map((r) => [r.route, r.device, r.metric, (r.at as Date).getTime() - at])).toEqual([
+      ["/nba/players/[id]", "app", "LCP", 0],
+      ["/nba/players/[id]", "app", "TTFB", 0],
+      ["/nba/players/[id]", "app", "LCP", 5000],
+      ["/nba/players/[id]", "app", "TTFB", 5000],
     ]);
   });
 

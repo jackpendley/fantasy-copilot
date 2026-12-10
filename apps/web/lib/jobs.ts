@@ -327,8 +327,8 @@ async function gamedayRun(now: Date, m: CpuMeter): Promise<Record<string, unknow
   const availability = plan.availability
     ? await m.step("availability", () =>
         logAvailabilitySources(data, date, now).catch(async (e: Error) => {
-          await log("official-report", "error", e.message);
-          return { error: e.message };
+          await log("official-report", "error", errorText(e));
+          return { error: errorText(e) };
         }),
       )
     : null;
@@ -788,7 +788,12 @@ async function storeHeldLogs(rostered: Set<number>) {
     return null;
   };
   const events = await storeStatusEvents().catch(failed("status-events"));
+  // Reads that worked log only here, when their statuses are stored (the database is awake
+  // anyway), so Settings shows the latest outcome rather than the last failure.
+  const reportsHeld = officialHeld();
   const official = await storeOfficialReports().catch(failed("official-report"));
+  if (reportsHeld && official != null)
+    await log("official-report", "ok", `${official} statuses stored`).catch(() => {});
   const lineups = lineupsHeld() ? await storeLineups().catch(failed("lineup-log")) : null;
   const timeline = timelineHeld() ? await step("matchup-timeline", storeTimeline) : null;
   return {

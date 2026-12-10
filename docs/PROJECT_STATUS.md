@@ -76,12 +76,7 @@ Jack asked for the plan audit, a baseline and the improvements, merging the clea
 - **Plans:** Vercel is on Hobby since Dec 10 (no December charge). Neon Launch → Free a few days later, outside game time.
 - **Phone data:** use the home-screen app as usual; Settings → Performance now shows its page speed apart.
 
-0. **Injury tests (Dec 11):**
-   - **Run Part L of test 5a.** It reads the database, prints aggregates only and is read-only. Put `DATABASE_URL` in `apps/web/.env.local`, then:
-     `cd apps/web && LIVE=1 node --env-file=.env.local --conditions=react-server --import tsx scripts/backtest-absence-length.ts`
-   - **Approve shipping 5b** (passed; MODEL_CARD).
-   - Jack wants the app, not a manual flag, to conclude long absences. ADR-075's flag stays only as an override.
-
+0. **Injury tests:** all done (see Next tasks 0). Porzingis is marked out for the season as Jack's call (set Dec 11 on his card, at Jack's request). It ends when ESPN lists him able to play.
 1. **DARKO in the blend:**
    - Its test still passes: weight 0.6, 9.42 vs 9.55 on 2,545 games.
    - Wiring it in means the shown and used projection becomes 0.4 × ours + 0.6 × DARKO wherever DARKO projects the player.
@@ -95,16 +90,18 @@ Jack asked for the plan audit, a baseline and the improvements, merging the clea
 
 - **Speed (after a week of device data):** compare the home-screen app's LCP and INP with Speed Insights; then shrink the largest pages' HTML (Moves 342 KB, Trends 266 KB, Free agents 197 KB), the main cost left on a phone. A small one: the player page repaints its injury note after it becomes interactive (it was so before Dec 10 too).
 
-0. **Injury inputs (pre-registered #248; results in MODEL_CARD; harnesses in #250).**
-   - **5a, Part H: passes.** The official report's reason with games already missed beats games-missed alone on 2025-26 (squared −0.78, absolute −0.20; both intervals below 0). The model is frozen in `lib/nba/models/absence-length.json`.
-   - **5a, Part L:** against ESPN's dates on the 2026-27 log. It decides shipping. Waiting on Jack's run (see above); its code path was checked on a local synthetic database.
-   - **5b: passes.** Today's projection × f for the first games back after missing 15+ (f fit 2003-17: 0.633, 0.864, 0.947). On 2018-26: squared −6.69, absolute −0.54. Regulars: 22.7 actual vs 25.1 projected.
-   - **Ship 5b after approval:**
-     - refit f on all seasons;
-     - apply it to a player's first 10 games back in the week projection, `teamValue`, the simulator and the card. Each place counts games since the return.
-   - **Still to do:**
-     - 5b's comparison with ESPN's preseason projection, where `projection_snapshots` saved one (needs the database);
-     - a longer-horizon question: 5a's model covers the next 10 games. Concluding "out for the season" (Porzingis) needs evidence over the rest of the season: how often a player out 30+ games for personal reasons returns at all. Pre-register it first.
+0. **Injury inputs: done Dec 11.** Each was pre-registered (#248, #256) and evaluated once; results are in MODEL_CARD.
+   - **5b passed and shipped (ADR-077, #261):** a player's first 10 games after missing 15+ are projected at 0.689 (games 1–2), 0.909 (3–5) and 0.976 (6–10), through `factorOn`. Live: Duren's card shows ×0.69.
+     - **Open question:** the DARKO share of the blend (ADR-076) isn't ramped. Not tested; leave unless a test says otherwise.
+   - **5a:**
+     - Part H passed: the official reason adds information beyond games missed.
+     - Part L failed: ESPN's return dates beat the historical model on 2026-27 (run 1 was invalid, from a harness bug; run 2 decides). `absenceOf` is unchanged.
+     - Part L runs in production via `GET /api/model/absence-length`, because the dev machine has no `DATABASE_URL`.
+   - **5c failed:** the app doesn't conclude "out for the season" by itself. Personal absences were too few and too variable (2025-26's ran much longer than 2023-25's).
+     - Season-out calls were 91% precise, but nearly all were major injuries.
+     - Jack's call (ADR-075) remains.
+   - **Possible next:** fetch 2021-22 and 2022-23 official reports to size the personal group, then a new pre-registration.
+   - **Not run:** 5b's comparison with ESPN's preseason projection (`projection_snapshots`). It could run through the same production-endpoint route.
 
 1. **After Jack decides the measure:** pre-register the bench-minutes test (the context model + room-scaled minutes), with β, S and cap frozen from the exploration seasons.
    - Data: 1993-2003 box-score seasons, which no context test has evaluated, then a 2026-27 shadow.

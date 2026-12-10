@@ -39,9 +39,11 @@ describe("the context-aware projection's pieces", () => {
   it("finds the star absent, with his share of the team's points and how long he's been out", () => {
     const absent = absencesByGame(logs, groupOf);
     // Team FP per game over games 1-10: 40 + 4 × 15 = 100, so his share is 0.4.
-    expect(absent.get("11:AAA")).toEqual([{ share: 0.4, idx: 1, group: "C", min10: 30 }]);
+    expect(absent.get("11:AAA")).toEqual([{ share: 0.4, idx: 1, group: "C", min10: 30, id: 1 }]);
     // Game 12's last 10 team games (2-11) include game 11 without him: 960 / 10 = 96.
-    expect(absent.get("12:AAA")).toEqual([{ share: 40 / 96, idx: 2, group: "C", min10: 30 }]);
+    expect(absent.get("12:AAA")).toEqual([
+      { share: 40 / 96, idx: 2, group: "C", min10: 30, id: 1 },
+    ]);
     expect(absent.get("10:AAA")).toEqual([]);
   });
 

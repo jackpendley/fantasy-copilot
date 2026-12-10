@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { espnConfig } from "@/lib/env";
 import { scoringPeriodForDate } from "./calendar";
 import { nbaSchedule } from "./data";
+import { loadPlayerPool } from "./pool";
 import {
   absenceGroup,
   durationBin,
@@ -110,6 +111,9 @@ export async function absenceLengthLive(print: (line: string) => void = console.
     if (r.published_at.getTime() <= cutoff) latest.set(`${g.gameId}:${r.player_id}`, r);
   }
 
+  // Every player ESPN lists (rostered and free agents) with his current team.
+  const { pool } = await loadPlayerPool();
+  const espnTeam = new Map(pool.map((e) => [e.player.id, e.player.proTeamId]));
   const counts = { listedOut: 0, kept: 0, noTeam: 0, incomplete: 0, units: 0 };
   const units: LiveUnit[] = [];
   for (const [key, r] of latest) {
@@ -122,7 +126,10 @@ export async function absenceLengthLive(print: (line: string) => void = console.
     // His team: his box-score row nearest this game.
     const rows = teamOf.get(r.player_id) ?? [];
     const near = rows.sort((a, b) => Math.abs(a.t - g.date) - Math.abs(b.t - g.date))[0];
-    const team = near && [g.homeProTeamId, g.awayProTeamId].includes(near.team) ? near.team : null;
+    const inGame = (t: number | undefined) =>
+      t != null && (t === g.homeProTeamId || t === g.awayProTeamId) ? t : null;
+    // No box-score row of his for this team (out since the season began): his ESPN team.
+    const team = inGame(near?.team) ?? inGame(espnTeam.get(r.player_id));
     if (team == null) {
       counts.noTeam++;
       continue;
@@ -177,7 +184,11 @@ export async function absenceLengthLive(print: (line: string) => void = console.
     counts.units++;
   }
   const players = new Set(units.map((u) => u.player)).size;
-  print(`Part L (from ${FROM}): ${JSON.stringify(counts)}; players ${players}`);
+  const byGroup: Record<string, number> = {};
+  for (const u of units) byGroup[u.group] = (byGroup[u.group] ?? 0) + 1;
+  print(
+    `Part L (from ${FROM}): ${JSON.stringify(counts)}; players ${players}; groups ${JSON.stringify(byGroup)}`,
+  );
   if (players < 60 || process.env.DATA_ONLY) {
     print(players < 60 ? "Fewer than 60 players: counts only (re-check weekly)." : "");
     return;

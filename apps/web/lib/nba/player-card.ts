@@ -24,7 +24,7 @@ import { db, dbConfigured } from "@/lib/db";
 import { espnConfig } from "@/lib/env";
 import { memoFetch } from "@/lib/fetch-memo";
 import { fmtTip } from "@/lib/format";
-import { bestProjection, blendSetting } from "./accuracy";
+import { bestProjection, blendSetting, darkoWeight } from "./accuracy";
 import {
   darkoView,
   ensurePbpPlayers,
@@ -35,6 +35,7 @@ import {
   type PbpPlayer,
 } from "./advanced";
 import { absenceOf, absences, returnLabel } from "./availability";
+import { darkoToday } from "./darko-today";
 import { LAST_SCORING_PERIOD, dateForScoringPeriod, shortDay } from "./calendar";
 import {
   contributions,
@@ -53,6 +54,7 @@ import { defenseGames } from "./defense-table";
 import { gameEnvironment, matchupFactor, perGameProjection } from "./projection";
 import { afterReturn } from "./teammate-return";
 import { teamValue, valueContext } from "./trade";
+import { loadPrefs } from "./prefs";
 import { vegasProjection } from "./vegas";
 
 export interface CardGame {
@@ -100,7 +102,12 @@ export interface PlayerCardData {
   proTeam: string;
   positions: string[];
   status: string;
-  injury: { note: string; back: string | null } | null;
+  injury: {
+    note: string;
+    back: string | null;
+    /** Ruled out: whether Jack has called him out for the season (ADR-075); null otherwise. */
+    outSeason: boolean | null;
+  } | null;
   owner: string;
   mine: boolean;
   available: boolean;
@@ -109,8 +116,10 @@ export interface PlayerCardData {
   /** His next game that hasn't started (after his estimated return, if he's out). */
   next: (CardGame & { today: boolean }) | null;
   projection: {
-    /** The number shown under scores: the most accurate source (ours until a blend passes). */
+    /** The number shown under scores: ours mixed with DARKO and Vegas where their tests passed. */
     best: number;
+    /** DARKO's share of `best` (0 when it doesn't project him or its test isn't passing). */
+    darkoWeight: number;
     ours: number;
     espn: number | null;
     vegas: number | null;
@@ -229,10 +238,11 @@ export async function loadPlayerCard(
   now = new Date(),
   full = false,
 ): Promise<(PlayerCardData & { logs?: { current: LogGame[]; last: LogGame[] } }) | null> {
-  const [p, poolData, draftPicks] = await Promise.all([
+  const [p, poolData, draftPicks, prefs] = await Promise.all([
     loadPlayer(id, now),
     loadPlayerPool(now),
     loadDraftPicks().catch(() => new Map<number, number>()),
+    loadPrefs(),
   ]);
   if (!p) return null;
   const { sp, data, pool } = poolData;
@@ -288,6 +298,10 @@ export async function loadPlayerCard(
   // A fill-in's projection drops once the regular he replaced returns (ADR-064).
   const tr = pl.teammateReturn;
   const blendWeight = (await blendSetting().catch(() => null))?.weight ?? 0;
+  // DARKO's share while its test passes (ADR-076), with its latest saved run for him.
+  const dWeight = await darkoWeight().catch(() => 0);
+  const darkoFp =
+    dWeight > 0 ? ((await darkoToday(scoring).catch(() => new Map())).get(id) ?? null) : null;
 
   // Projections for the next game.
   const ours = model(nextGame?.scoringPeriodId ?? sp);
@@ -368,6 +382,8 @@ export async function loadPlayerCard(
         factorOn(pl, sp),
       null,
       blendWeight,
+      darkoFp,
+      dWeight,
     );
     const expectedMinutes =
       today.minutes ?? sum.minutes ?? pl.projection?.stats?.MIN ?? (line?.MIN || 30);
@@ -429,7 +445,9 @@ export async function loadPlayerCard(
     data.settings.regularSeasonWeeks,
     absences(roster, data.injuries, sp),
   );
-  const value = teamValue(roster, ctx);
+  // On Jack's roster (or as his add), an IR return never cuts his Never drop players.
+  const mine = !owner || owner.id === data.ahead.me.id;
+  const value = teamValue(roster, ctx, mine ? prefs.noDrop : undefined);
   const usage = value.usage.get(id) ?? null;
   const cutBy = value.activations.find((a) => a.drop?.id === id) ?? null;
   const market = marketContext([...pool.map((e) => e.player)], draftPicks);
@@ -441,7 +459,11 @@ export async function loadPlayerCard(
     positions: pl.positions,
     status: normalizeStatus(p.injury?.status ?? pl.injuryStatus),
     injury: p.injury
-      ? { note: p.injury.long || p.injury.short, back: absence ? returnLabel(absence) : null }
+      ? {
+          note: p.injury.long || p.injury.short,
+          back: absence ? returnLabel(absence) : null,
+          outSeason: absence ? Boolean(absence.byJack) : null,
+        }
       : null,
     owner: p.entry.owner,
     mine: p.entry.mine,
@@ -453,7 +475,10 @@ export async function loadPlayerCard(
         ours.fppg * environment * matchup * context.factor,
         vegas?.fppg ?? null,
         blendWeight,
+        darkoFp,
+        dWeight,
       ),
+      darkoWeight: darkoFp != null ? dWeight : 0,
       ours: ours.fppg * environment * matchup * context.factor,
       espn: pl.projection?.avg ?? null,
       vegas: vegas?.fppg ?? null,

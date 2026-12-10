@@ -109,6 +109,8 @@ export interface MoveBuildArgs {
   injured: Map<number, { outUntil: number }>;
   /** Each add's first day on the roster (waiverCandidates); absent = `fromDay`. */
   availableFrom?: Map<number, number>;
+  /** Jack's Never drop list: an IR return on his roster never cuts them. */
+  noDrop?: ReadonlySet<number>;
 }
 
 /**
@@ -148,9 +150,14 @@ export function buildWireMoves(a: MoveBuildArgs, options: StreamOption[]): WireM
       const known = a.injured.get(o.add.player.id)?.outUntil ?? 0;
       injured = new Map(a.injured).set(o.add.player.id, { outUntil: Math.max(known, from) });
     }
-    let team: Omit<NonNullable<WireMove["teams"]>[number], "id"> = simRoster(roster, ctx, injured);
+    let team: Omit<NonNullable<WireMove["teams"]>[number], "id"> = simRoster(
+      roster,
+      ctx,
+      injured,
+      a.noDrop,
+    );
     if (later && !o.il) {
-      current ??= simRoster(a.roster, ctx, a.injured);
+      current ??= simRoster(a.roster, ctx, a.injured, a.noDrop);
       const add = team.roster.find((p) => p.id === o.add.player.id)!;
       team = {
         ...current,
@@ -398,7 +405,7 @@ export function buildTradeMoves(
     out.push({
       key: tradeKey(idea.partnerId, idea.give, idea.get),
       teams: [
-        { id: a.teamId, ...simRoster(mine, ctx, a.injured) },
+        { id: a.teamId, ...simRoster(mine, ctx, a.injured, a.noDrop) },
         { id: idea.partnerId, ...simRoster(theirs, ctx, a.injured) },
       ],
       faOut: [...inBase].filter((id) => !nextIds.has(id)),
@@ -459,6 +466,7 @@ export function buildSimMoves(i: SimBuildInput): {
     fromDay: i.fromDay,
     regularWeeks: i.regularWeeks,
     injured,
+    noDrop: i.waiver.noDrop,
   };
   const waiver = buildWireMoves({ ...args, availableFrom }, options);
   const withTeams = { ...args, teams: i.teams };

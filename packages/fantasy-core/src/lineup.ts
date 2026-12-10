@@ -120,40 +120,88 @@ export function greedyLineup<T>(
   openSlots: readonly string[],
   /** Count the room (off: starters only, as greedyStarters). */
   withRoom = true,
-): { starters: T[]; room: Record<keyof typeof ROOM_KINDS, number> } {
-  const sorted = [...players].sort((a, b) => value(b) - value(a));
-  // Augmenting path: seat player `pi` (an index into `sorted`, or past it for an added player of
-  // `extra`'s kind), moving others along.
-  const place = (
-    owner: number[],
-    pi: number,
-    seen: boolean[],
-    extra: readonly Position[] = [],
-  ): boolean => {
-    const elig = pi < sorted.length ? eligible(sorted[pi]!) : extra;
-    for (let s = 0; s < openSlots.length; s++) {
-      if (seen[s] || !slotAccepts(openSlots[s]!, elig)) continue;
-      seen[s] = true;
-      if (owner[s] === -1 || place(owner, owner[s]!, seen, extra)) {
+): { starters: T[]; room: Room } {
+  // Each value once (the sort would otherwise ask for it O(n log n) times); the stable sort keeps
+  // ties in input order.
+  const values = players.map((p) => value(p));
+  const order = players.map((_, i) => i).sort((a, b) => values[b]! - values[a]!);
+  const elig = players.map((p) => slotMask(eligible(p), openSlots));
+  const { seated, room } = seatGreedy(order, elig, openSlots, withRoom);
+  return { starters: seated.map((i) => players[i]!), room };
+}
+
+export type Room = Record<keyof typeof ROOM_KINDS, number>;
+
+/**
+ * greedyLineup's core, on bitmasks: seats players by index, best first (`order`), each into an
+ * open slot its mask (`elig[i]`, from slotMask) allows, and counts the room. `among` limits it
+ * to the players whose bit is set (up to 31 players; -1: everyone in `order`). Callers that
+ * solve many lineups from one roster sort once and reuse the order: any subset's best-first
+ * order is the whole roster's with the others left out.
+ */
+export function seatGreedy(
+  order: readonly number[],
+  elig: ArrayLike<number>,
+  openSlots: readonly string[],
+  withRoom: boolean,
+  among = -1,
+): { seated: number[]; room: Room } {
+  const slots = openSlots.length;
+  const n = elig.length;
+  // Augmenting path: seat player `pi` (or, from n on, an added player of mask `extra`), moving
+  // others along. A path that fails changes no slot: a slot is only reassigned on the way back
+  // from a success.
+  let seen = 0;
+  let extra = 0;
+  const place = (owner: Int32Array, pi: number): boolean => {
+    const m = pi < n ? elig[pi]! : extra;
+    for (let s = 0; s < slots; s++) {
+      if ((seen >> s) & 1 || !((m >> s) & 1)) continue;
+      seen |= 1 << s;
+      if (owner[s] === -1 || place(owner, owner[s]!)) {
         owner[s] = pi;
         return true;
       }
     }
     return false;
   };
-  const fresh = () => new Array<boolean>(openSlots.length).fill(false);
-  const owner = new Array<number>(openSlots.length).fill(-1);
-  const seated: T[] = [];
-  for (let i = 0; i < sorted.length && seated.length < openSlots.length; i++) {
-    const snap = [...owner];
-    if (place(owner, i, fresh())) seated.push(sorted[i]!);
-    else owner.splice(0, owner.length, ...snap);
+  const owner = new Int32Array(slots).fill(-1);
+  const seated: number[] = [];
+  for (let k = 0; k < order.length && seated.length < slots; k++) {
+    const i = order[k]!;
+    if (among !== -1 && !((among >> i) & 1)) continue;
+    seen = 0;
+    if (place(owner, i)) seated.push(i);
   }
   const room = { guard: 0, forward: 0, center: 0 };
-  if (!withRoom) return { starters: seated, room };
+  if (!withRoom) return { seated, room };
   for (const kind of Object.keys(ROOM_KINDS) as (keyof typeof ROOM_KINDS)[]) {
-    const trial = [...owner];
-    while (place(trial, sorted.length + room[kind], fresh(), ROOM_KINDS[kind])) room[kind]++;
+    const trial = owner.slice();
+    extra = slotMask(ROOM_KINDS[kind], openSlots);
+    seen = 0;
+    while (place(trial, n + room[kind])) {
+      room[kind]++;
+      seen = 0;
+    }
   }
-  return { starters: seated, room };
+  return { seated, room };
+}
+
+// Slot masks by eligibility list and slot list: both are long-lived arrays (a player's
+// positions, a league's open slots), so each mask is worked out once.
+const masks = new WeakMap<readonly string[], WeakMap<readonly Position[], number>>();
+
+/** The open slots (by index) that take a player with these positions; at most 31 slots. */
+export function slotMask(eligible: readonly Position[], openSlots: readonly string[]): number {
+  if (openSlots.length > 31) throw new Error("greedyLineup: more than 31 starting slots");
+  let bySlots = masks.get(openSlots);
+  if (!bySlots) masks.set(openSlots, (bySlots = new WeakMap()));
+  let m = bySlots.get(eligible);
+  if (m === undefined) {
+    m = 0;
+    for (let s = 0; s < openSlots.length; s++)
+      if (slotAccepts(openSlots[s]!, eligible)) m |= 1 << s;
+    bySlots.set(eligible, m);
+  }
+  return m;
 }

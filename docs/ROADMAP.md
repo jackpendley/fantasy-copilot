@@ -49,6 +49,8 @@ NFL comes once the NBA app is fully built, then MLB.
 - [x] Protected players ("Never drop", "Not for trade") and precision tiers for the simulated moves (ADR-060)
 - [x] ESPN watch list as an "Interested" section: free-agent move cards and "Trade for him" packages, simulated
 - [x] Draft review: our rankings vs ESPN's draft and the season, projection accuracy, hindsight draft
+- [x] Moves suggests only what the season simulation backs: one-model rest-of-season estimate, Never drop in IR-return cuts, "no clear gain" fold, "out for the season (your call)" (ADR-072 to ADR-075)
+- [ ] Injury inputs by test: ESPN return dates cross-checked against other sources (5a), the level after a long absence (5b)
 
 ## Phase 4: data warehouse (weeks 1–3)
 

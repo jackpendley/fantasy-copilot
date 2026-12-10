@@ -10,9 +10,10 @@
 import type { ProGame, RosterPlayer } from "@fantasy-copilot/espn";
 import {
   expandSlots,
-  greedyLineup,
   irEligible,
   isStartingSlot,
+  seatGreedy,
+  slotMask,
   type Position,
 } from "@fantasy-copilot/fantasy-core";
 import { matchupPeriodOf } from "./calendar";
@@ -139,9 +140,14 @@ export interface Activation {
  * Projected starting-lineup points for the rest of the season. Injured players count from
  * their estimated return (`ctx.outUntil`). A player returning from the IR slot needs an
  * active spot: when the roster is full, the team drops whoever it would miss least, i.e. the
- * fewest lineup points lost from that day on (the same rule for every team).
+ * fewest lineup points lost from that day on (the same rule for every team), never one in
+ * `keep` (Jack's Never drop list; ADR-060) unless no one else can go.
  */
-export function teamValue(roster: RosterPlayer[], ctx: ValueContext): TeamValue {
+export function teamValue(
+  roster: RosterPlayer[],
+  ctx: ValueContext,
+  keep?: ReadonlySet<number>,
+): TeamValue {
   const players = roster
     .map((p) => ({ p, v: perGameValue(p) }))
     .filter((x) => x.v > 0 || x.p.slot !== "IR");
@@ -150,10 +156,19 @@ export function teamValue(roster: RosterPlayer[], ctx: ValueContext): TeamValue 
   // ADR-069). Every value is then a step function of the day, so the day's lineups are keyed by
   // how many of those days have passed.
   const after = players.map(({ p, v }) => valueAfter(p, v));
+  // Every player's value on a day, worked out once per day: the lineups below ask for it many
+  // times over.
+  const byDay: (Float64Array | undefined)[] = [];
   const vOn = (k: number, d: number) => {
-    const { p, v } = players[k]!;
-    const c = p.teammateReturn;
-    return (c && d >= c.day ? after[k]! : v) * factorOn(p, d);
+    let day = byDay[d];
+    if (!day) {
+      day = Float64Array.from(players, ({ p, v }, i) => {
+        const c = p.teammateReturn;
+        return (c && d >= c.day ? after[i]! : v) * factorOn(p, d);
+      });
+      byDay[d] = day;
+    }
+    return day[k]!;
   };
   const changeDays = [
     ...new Set(
@@ -180,22 +195,22 @@ export function teamValue(roster: RosterPlayer[], ctx: ValueContext): TeamValue 
     for (const d of ctx.gameDays.get(p.proTeamId) ?? []) if (d >= first[i]!) mask[d]! |= 1 << i;
   });
   // The day's starters (exact greedy), solved once per set of players; with the room for more
-  // (roster fit) where the season's days are counted.
+  // (roster fit) where the season's days are counted. Values only change at a change day, so
+  // the roster is sorted best first once per stretch between them, and each day's set of
+  // players is seated in that order (the same lineup greedyLineup would pick for the set).
+  const slotsOf = players.map(({ p }) => slotMask(p.positions as Position[], ctx.openSlots));
+  const orders: number[][] = [];
   const memo = new Map<number, { starters: number[]; room?: Holes }>();
   const lineupOf = (mask: number, d: number, withRoom = false) => {
     const ph = changeDays.length ? phaseOf(d) : 0;
     const key = mask + ph * 2 ** 31;
     let s = memo.get(key);
     if (!s || (withRoom && !s.room)) {
-      const playing: number[] = [];
-      for (let i = 0; i < players.length; i++) if (mask & (1 << i)) playing.push(i);
-      s = greedyLineup(
-        playing,
-        (i) => vOn(i, d),
-        (i) => players[i]!.p.positions as Position[],
-        ctx.openSlots,
-        withRoom,
-      );
+      orders[ph] ??= players.map((_, i) => i).sort((a, b) => vOn(b, d) - vOn(a, d));
+      const { seated, room } = seatGreedy(orders[ph], slotsOf, ctx.openSlots, withRoom, mask);
+      // The room only when it was counted: a set first solved without it (the IR cut's cost)
+      // is solved again where the season's days count it.
+      s = { starters: seated, room: withRoom ? room : undefined };
       memo.set(key, s);
     }
     return s;
@@ -238,10 +253,14 @@ export function teamValue(roster: RosterPlayer[], ctx: ValueContext): TeamValue 
     };
     // A player who wouldn't start at all costs nothing to lose: that settles it without
     // checking the rest.
-    const pool = players
+    const candidates = players
       .map((x, k) => ({ ...x, k }))
-      .filter(({ p: x, k }) => x.slot !== "IR" && last[k] === ctx.lastDay)
-      .sort((a, b) => pts[a.k]! - pts[b.k]! || a.v - b.v);
+      .filter(({ p: x, k }) => x.slot !== "IR" && last[k] === ctx.lastDay);
+    const allowed = keep?.size ? candidates.filter((x) => !keep.has(x.p.id)) : candidates;
+    // Everyone protected: cut anyway, so the roster never grows (ADR-032).
+    const pool = (allowed.length ? allowed : candidates).sort(
+      (a, b) => pts[a.k]! - pts[b.k]! || a.v - b.v,
+    );
     let drop: (typeof pool)[number] | undefined;
     let least = Infinity;
     for (const x of pool) {
@@ -333,8 +352,12 @@ export const weighted = (v: Pick<TeamValue, "regular" | "playoffs">) =>
  * without him. A team cuts the player it would miss least, which on a deep roster can be a
  * good player stuck behind better ones at his positions.
  */
-export function marginalValues(roster: RosterPlayer[], ctx: ValueContext): Map<number, number> {
-  const base = weighted(teamValue(roster, ctx));
+export function marginalValues(
+  roster: RosterPlayer[],
+  ctx: ValueContext,
+  keep?: ReadonlySet<number>,
+): Map<number, number> {
+  const base = weighted(teamValue(roster, ctx, keep));
   return new Map(
     roster.map((p) => [
       p.id,
@@ -343,6 +366,7 @@ export function marginalValues(roster: RosterPlayer[], ctx: ValueContext): Map<n
           teamValue(
             roster.filter((x) => x.id !== p.id),
             ctx,
+            keep,
           ),
         ),
     ]),
@@ -396,6 +420,7 @@ export function applyTrade(
             teamValue(
               next.filter((x) => x.id !== p.id),
               ctx,
+              keep,
             ),
           ),
         ]),
@@ -457,21 +482,14 @@ export function evaluateTrade(
   ctx: ValueContext,
   { base, freeAgents = [], market, marginal }: EvalOptions = {},
 ): TradeEval {
-  const mineBefore = base?.mine ?? teamValue(me.roster, ctx);
-  const theirsBefore = base?.theirs ?? teamValue(them.roster, ctx);
+  const myKeep = new Set(me.noDrop);
+  const theirKeep = new Set(them.noDrop);
+  const mineBefore = base?.mine ?? teamValue(me.roster, ctx, myKeep);
+  const theirsBefore = base?.theirs ?? teamValue(them.roster, ctx, theirKeep);
   const mineMarginal = marginal?.mine ?? "exact";
   const theirsMarginal = marginal?.theirs ?? "exact";
   const taken = new Set<number>();
-  const mineNext = applyTrade(
-    me.roster,
-    give,
-    get,
-    ctx,
-    freeAgents,
-    taken,
-    mineMarginal,
-    new Set(me.noDrop),
-  );
+  const mineNext = applyTrade(me.roster, give, get, ctx, freeAgents, taken, mineMarginal, myKeep);
   const theirsNext = applyTrade(
     them.roster,
     get,
@@ -480,10 +498,10 @@ export function evaluateTrade(
     freeAgents,
     taken,
     theirsMarginal,
-    new Set(them.noDrop),
+    theirKeep,
   );
-  const mineAfter = teamValue(mineNext.roster, ctx);
-  const theirsAfter = teamValue(theirsNext.roster, ctx);
+  const mineAfter = teamValue(mineNext.roster, ctx, myKeep);
+  const theirsAfter = teamValue(theirsNext.roster, ctx, theirKeep);
   const theirs = {
     regular: theirsAfter.regular - theirsBefore.regular,
     playoffs: theirsAfter.playoffs - theirsBefore.playoffs,
@@ -576,11 +594,11 @@ export function findTradeTargets(
       .sort((a, b) => dollars(b) - dollars(a))
       .slice(0, pool);
 
-  const mineBase = teamValue(me.roster, ctx);
-  // Each of Jack's players: what losing him costs the lineup (and who he'd cut first).
-  const myMarginal = marginalValues(me.roster, ctx);
   const noTrade = new Set(me.noTrade);
   const noDrop = new Set(me.noDrop);
+  const mineBase = teamValue(me.roster, ctx, noDrop);
+  // Each of Jack's players: what losing him costs the lineup (and who he'd cut first).
+  const myMarginal = marginalValues(me.roster, ctx, noDrop);
   const mySets = subsets(tradeable(me.roster.filter((p) => !noTrade.has(p.id))), maxSize).map(
     (g) => ({
       players: g,
@@ -613,7 +631,7 @@ export function findTradeTargets(
     for (let k = 1; k < maxSize; k++) {
       const fa = best[k - 1];
       if (fa) roster = [...roster, { ...fa, slot: "BE" }];
-      fill.push(weighted(teamValue(roster, ctx)) - weighted(mineBase));
+      fill.push(weighted(teamValue(roster, ctx, noDrop)) - weighted(mineBase));
     }
   }
 
@@ -628,7 +646,7 @@ export function findTradeTargets(
     const myGain = new Map(
       theirPool.map((p) => [
         p.id,
-        weighted(teamValue([...me.roster, { ...p, slot: "BE" }], ctx)) - weighted(mineBase),
+        weighted(teamValue([...me.roster, { ...p, slot: "BE" }], ctx, noDrop)) - weighted(mineBase),
       ]),
     );
     // Candidates by trade size, so lopsided-count deals don't crowd out 1-for-1s and 2-for-2s.

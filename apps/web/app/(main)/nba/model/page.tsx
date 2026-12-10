@@ -118,6 +118,11 @@ export default async function ModelPage() {
 
       <section className="space-y-1.5">
         <SectionTitle>The number under each score</SectionTitle>
+        <Callout tone="info">
+          {d?.ships
+            ? `For players DARKO projects, the app shows and uses ${(100 - d.weight * 100).toFixed(0)}% our model + ${(d.weight * 100).toFixed(0)}% DARKO, the weight its nightly test picks while it passes; if it stops passing, our model alone (ADR-076). DARKO is a morning number, so late news reaches only our part.`
+            : "DARKO's share applies only while its nightly test passes; right now it doesn't, so DARKO isn't mixed in."}
+        </Callout>
         {blend?.ships ? (
           <Callout tone="info">
             The props blend passed its pre-registered test: for players with Vegas lines the app
@@ -177,13 +182,13 @@ export default async function ModelPage() {
           the whole 95% interval is below 0.{" "}
           {ctx?.final
             ? "This is the registered result."
-            : `Judged once on ${CHECK_DAY}; until then this is an interim read, and the model isn't pulled mid-season either way.`}
+            : `Judged once on ${CHECK_DAY}; until then this is an interim read. Any change to the model, either way, waits for Jack's approval.`}
         </p>
         <p className="px-1 text-xs text-muted-foreground">
           Shadow test (logged, not used; looks on {CHECK_DAY} and after the season):{" "}
           {ctx?.shadow.from
             ? `since ${ctx.shadow.from}, last season's games changed ${ctx.shadow.prior.toLocaleString("en-US")} projections, returns only ${ctx.shadow.returns.toLocaleString("en-US")}; `
-            : "last season's games are still being fetched; "}
+            : "last season's games aren't in a scored game yet; "}
           opponents&apos; absences changed {(ctx?.shadow.opp ?? 0).toLocaleString("en-US")}. Results
           stay hidden until each look.
         </p>

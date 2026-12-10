@@ -119,7 +119,7 @@ export async function blendSetting(): Promise<BlendSetting | null> {
 
 export interface DarkoSetting {
   evaluatedAt: string;
-  /** DARKO in the blend (candidate D); not wired into projections even if it passes. */
+  /** DARKO in the blend (candidate D); its weight is used while it passes (ADR-076). */
   evaluation: PropsEvaluation | null;
   collected: { games: number; days: number };
   accuracy: SourceAccuracy;
@@ -132,6 +132,19 @@ export async function darkoSetting(): Promise<DarkoSetting | null> {
     select value from model_settings where key = 'darko_blend'
   `.catch(() => []);
   return rows[0]?.value ?? null;
+}
+
+let darkoCached: { at: number; weight: number } | null = null;
+
+/**
+ * DARKO's weight in the projection shown and used (ADR-076, Jack approved Dec 10): the nightly
+ * test's weight while it passes, 0 otherwise. Read once after each nightly run.
+ */
+export async function darkoWeight(): Promise<number> {
+  if (darkoCached && readSinceNightly(darkoCached.at)) return darkoCached.weight;
+  const e = (await darkoSetting().catch(() => null))?.evaluation;
+  darkoCached = { at: Date.now(), weight: e?.ships ? e.weight : 0 };
+  return darkoCached.weight;
 }
 
 /**
@@ -170,9 +183,20 @@ export async function refreshBlend(scoring?: ScoringMap, today?: string): Promis
   return value;
 }
 
-/** The projection to show and use: the blend for games with Vegas lines once it has shipped. */
-export function bestProjection(ours: number, vegas: number | null, weight: number): number {
-  return vegas != null && weight > 0 ? (1 - weight) * ours + weight * vegas : ours;
+/**
+ * The projection to show and use: ours mixed with DARKO where it projects him (while its test
+ * passes, ADR-076), then the props blend for games with Vegas lines once that has shipped.
+ */
+export function bestProjection(
+  ours: number,
+  vegas: number | null,
+  weight: number,
+  darko: number | null = null,
+  darkoWeight = 0,
+): number {
+  const mixed =
+    darko != null && darkoWeight > 0 ? (1 - darkoWeight) * ours + darkoWeight * darko : ours;
+  return vegas != null && weight > 0 ? (1 - weight) * mixed + weight * vegas : mixed;
 }
 
 export interface SourceAccuracy {

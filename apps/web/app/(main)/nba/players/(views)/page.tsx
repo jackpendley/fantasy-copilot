@@ -19,6 +19,7 @@ import {
   type MoveChecks,
 } from "@/lib/nba/move-checks";
 import type { MoveEffect } from "@/lib/nba/move-sim";
+import { BestMoves } from "@/components/fc/best-moves";
 import { DeepBanner, DeepLive } from "@/components/fc/deep-live";
 import { RefreshAt } from "@/components/refresh-at";
 import { MoveCard, type MoveOption, type MoveSim } from "@/components/fc/move-card";
@@ -450,7 +451,7 @@ export default async function MovesPage({
         }`}
       </p>
 
-      <IlPlanNote plan={ilReturnPlan(v.data.ahead.me, v.data, v.sp)} />
+      <IlPlanNote plan={ilReturnPlan(v.data.ahead.me, v.data, v.sp, v.inputs.noDrop)} />
 
       {onWaivers.length > 0 && nextClear && (
         <Callout tone="info">
@@ -479,9 +480,13 @@ export default async function MovesPage({
         <DeepLive initial={deep} roster={roster} keys={keys} queued={queued}>
           <DeepBanner />
           {best.length ? (
-            <div className="divide-y overflow-hidden rounded-xl border bg-card">
-              {best.map((o) => card(o))}
-            </div>
+            <BestMoves
+              items={best.map((o) => ({
+                id: o.add.player.id,
+                keys: (analysis.dropOptions.get(o.add.player.id) ?? [o]).map(moveKey),
+                card: card(o),
+              }))}
+            />
           ) : (
             <Callout tone="info">
               No add improves your expected wins right now: every free agent either wouldn&apos;t

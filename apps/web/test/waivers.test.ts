@@ -8,7 +8,7 @@ import {
   type ProGame,
   type RosterPlayer,
 } from "@fantasy-copilot/espn";
-import { valueContext } from "@/lib/nba/trade";
+import { teamValue, valueContext, weighted } from "@/lib/nba/trade";
 import { shownMoves, waiverAnalysis, type StreamOption } from "@/lib/nba/waivers";
 
 // Anonymized league fixture (team 13's roster); free agents and games are synthetic.
@@ -284,7 +284,16 @@ describe("waiverAnalysis by lineup fit", () => {
     expect(top.netWins).toBeCloseTo((top.deltaWin ?? 0) + top.laterWins, 10);
     // "Later" shows the same playoff-weighted points its wins come from.
     expect(top.laterWins).toBeCloseTo(res.winsPerPoint * top.laterPts, 10);
-    expect(top.laterPts).toBeCloseTo(top.seasonScore - top.deltaPts, 10);
+    // "Later" is the season value from day 7 on (after this week), both rosters compared.
+    const after = valueContext(daily, slots, 7, 20, 2);
+    const moved = [
+      ...roster.filter((p) => p.id !== 5),
+      { ...fa(31, "Guard", 99, 22, ["PG"]).player, slot: "BE" },
+    ];
+    expect(top.laterPts).toBeCloseTo(
+      weighted(teamValue(moved, after)) - weighted(teamValue(roster, after)),
+      10,
+    );
     // Roster fit: same holes before and after (the 8-point guard never filled one), and both
     // players' games in the playoff weeks (weeks 3+ here: days 14-20).
     expect(top.fit!.after).toEqual(top.fit!.before);
@@ -349,6 +358,70 @@ describe("waiverAnalysis by lineup fit", () => {
     for (let i = 1; i < options.length; i++) {
       expect(options[i - 1]!.netWins).toBeGreaterThanOrEqual(options[i]!.netWins);
     }
+  });
+});
+
+describe("an IR return during this week", () => {
+  // Synthetic. Slots PG, C, UTIL, UTIL (4 active) + IR. Days 1-6 are this week; days 1-13 are
+  // regular season. A star center on IR is back on day 4. The 15-point guard ("Cut") plays only
+  // this week, so he's the one the return cuts (he'd cost the lineup least from day 4 on); the
+  // 14-point center plays only after this week. With no cut, the week projection keeps Cut
+  // starting on days 4-6, so it counts days the season value doesn't.
+  const slots = { PG: 1, C: 1, UTIL: 2, IR: 1 };
+  const g = (id: number, day: number, team: number): ProGame => ({
+    gameId: id,
+    scoringPeriodId: day,
+    date: 0,
+    homeProTeamId: team,
+    awayProTeamId: 90,
+  });
+  const sched: ProGame[] = [];
+  for (let d = 1; d <= 20; d++) sched.push(g(7000 + d, d, 99));
+  for (let d = 1; d <= 6; d++) sched.push(g(7100 + d, d, 96));
+  for (let d = 7; d <= 20; d++) sched.push(g(7200 + d, d, 95));
+  const guy = (id: number, team: number, pos: string, fppg: number, slot = "BE"): RosterPlayer => ({
+    ...fa(id, `P${id}`, team, fppg, [pos]).player,
+    slot,
+  });
+  const star = guy(1, 99, "C", 35, "IR");
+  const cut = guy(4, 96, "PG", 15);
+  const roster = [star, guy(2, 99, "C", 30), guy(3, 99, "PG", 20), cut, guy(5, 95, "C", 14)];
+  // A free agent out for the season: he'd play no games for anyone.
+  const gone = fa(40, "Season Out", 99, 25, ["SF"]);
+  gone.player.injuryStatus = "OUT";
+  const injured = new Map([
+    [1, { outUntil: 4 }],
+    [40, { outUntil: 999 }],
+  ]);
+  const run = () =>
+    waiverAnalysis({
+      ...base,
+      roster,
+      freeAgents: [gone],
+      week: {
+        periods: [1, 2, 3, 4, 5, 6],
+        fromPeriod: 1,
+        games: sched,
+        slotCounts: slots,
+        injuries: [],
+        outUntil: new Map([...injured].map(([id, a]) => [id, a.outUntil])),
+      },
+      // A bye week (no opponent): this week's points don't count, as in the NBA Cup week.
+      oppRemaining: null,
+      rosterLimit: 4,
+      irSlots: 1,
+      lastDay: 20,
+      season: valueContext(sched, slots, 1, 20, 2, injured),
+    });
+
+  it("adding a player who never plays never shows a rest-of-season gain", () => {
+    const res = run();
+    const viaCut = res.dropOptions.get(40)!.find((o) => o.drop?.id === cut.id)!;
+    expect(viaCut.addUsage?.games ?? 0).toBe(0);
+    // The return cuts Cut on day 4 either way, so after this week nothing changes.
+    expect(viaCut.laterPts).toBeCloseTo(0, 6);
+    for (const o of res.dropOptions.get(40)!) expect(o.laterPts).toBeLessThanOrEqual(1e-6);
+    expect(res.best.some((o) => o.add.player.id === 40)).toBe(false);
   });
 });
 

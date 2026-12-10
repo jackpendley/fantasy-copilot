@@ -8,7 +8,7 @@
 // every 20 seconds, and again when the app comes back to the foreground.
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -519,11 +519,14 @@ function NextTab({ card }: { card: PlayerCardData }) {
           </div>
         )}
         <p className="text-xs text-muted-foreground">
-          The number under his score is the most accurate source we have: our model until the Vegas
-          blend passes its accuracy test. Our model expects his minutes from this season (they move
-          fast when a role changes) times his points per minute, adjusted for the game&apos;s Vegas
-          total{p.environment !== 1 && ` (×${p.environment.toFixed(2)} for this game)`}, how the
-          opponent defends his position
+          The number under his score is the most accurate mix we have:{" "}
+          {p.darkoWeight > 0
+            ? `${Math.round((1 - p.darkoWeight) * 100)}% our model + ${Math.round(p.darkoWeight * 100)}% DARKO, the mix that passed its accuracy test (DARKO is a morning number; our part reacts to late news).`
+            : "our model (DARKO's share applies once its accuracy test passes and it projects him)."}{" "}
+          Our model expects his minutes from this season (they move fast when a role changes) times
+          his points per minute, adjusted for the game&apos;s Vegas total
+          {p.environment !== 1 && ` (×${p.environment.toFixed(2)} for this game)`}, how the opponent
+          defends his position
           {p.matchup !== 1 &&
             card.next &&
             ` (${card.next.opponent} ×${p.matchup.toFixed(2)} for ${card.positions[0]}s, ${p.matchupGames} player-games so far)`}
@@ -534,7 +537,7 @@ function NextTab({ card }: { card: PlayerCardData }) {
           {p.context.skipped.length > 0 &&
             ` Not counted: ${p.context.skipped.map((s) => `${s.name} (${s.reason})`).join(", ")}.`}{" "}
           Vegas posts player lines a few hours before tip and reflects late news. DARKO is a public
-          daily projection, shown for comparison.{" "}
+          daily projection, updated each morning.{" "}
           <Link href="/nba/model" className="text-primary hover:underline">
             Accuracy so far
           </Link>
@@ -949,6 +952,9 @@ function CardBody({ card }: { card: PlayerCardData }) {
           {card.injury.note}
         </p>
       )}
+      {card.injury?.outSeason != null && (
+        <OutSeasonToggle id={card.id} initial={card.injury.outSeason} />
+      )}
 
       <Tabs defaultValue="game" className="gap-0">
         <TabsList className="mx-5 mb-3">
@@ -996,6 +1002,54 @@ function CardBody({ card }: { card: PlayerCardData }) {
           </a>
         </span>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Jack's call that a ruled-out player won't be back this season (ADR-075): every season number
+ * then counts him out while ESPN lists him out. Saved at once; nothing goes to ESPN.
+ */
+function OutSeasonToggle({ id, initial }: { id: number; initial: boolean }) {
+  const router = useRouter();
+  const [on, setOn] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function toggle() {
+    const next = !on;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/prefs", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ playerId: id, field: "outSeason", on: next }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText);
+      setOn(next);
+      router.refresh();
+    } catch (e) {
+      setError(`Couldn't save: ${(e as Error).message}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <div className="mx-5 -mt-2 mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+      <span className="text-muted-foreground">
+        {on
+          ? "Out for the season (your call): every season number counts him out."
+          : "Season numbers use ESPN's return date."}
+      </span>
+      <button
+        type="button"
+        onClick={toggle}
+        disabled={saving}
+        className="font-medium text-primary disabled:opacity-50"
+      >
+        {saving ? "Saving…" : on ? "Use ESPN's date again" : "Treat as out for the season"}
+      </button>
+      {error && <span className="text-destructive">{error}</span>}
     </div>
   );
 }

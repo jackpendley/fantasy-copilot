@@ -40,6 +40,8 @@ import { teammateReturnEffects } from "./teammate-return-run";
 import { outUntilFor, withContext } from "./context";
 import { storedContext } from "./context-run";
 import { officialOut } from "./official-report";
+import { withJacksCalls } from "./availability";
+import { loadPrefs } from "./prefs";
 
 /** How long each read is reused: rosters and matchups, live scores, slower feeds. */
 const LEAGUE_FETCH = memoFetch(20_000);
@@ -60,10 +62,20 @@ export async function nbaSchedule(season: number): Promise<ProGame[]> {
   return games;
 }
 
-/** Injuries never block a page: an outage just means no injury notes. */
-async function safeInjuries(): Promise<{ list: InjuryReport[]; error: string | null }> {
+/**
+ * Injuries never block a page: an outage just means no injury notes. Jack's out-for-the-season
+ * calls ride along (ADR-075); ESPN's fields stay as ESPN sent them.
+ */
+async function safeInjuries(): Promise<{
+  list: (InjuryReport & { outSeason?: boolean })[];
+  error: string | null;
+}> {
   try {
-    return { list: await fetchInjuries(FEED_FETCH), error: null };
+    const [list, prefs] = await Promise.all([
+      fetchInjuries(FEED_FETCH),
+      loadPrefs().catch(() => null),
+    ]);
+    return { list: withJacksCalls(list, prefs?.outSeason ?? new Set()), error: null };
   } catch (e) {
     return { list: [], error: (e as Error).message };
   }

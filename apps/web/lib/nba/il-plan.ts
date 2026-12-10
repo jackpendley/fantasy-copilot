@@ -16,6 +16,8 @@ export function ilReturnPlan(
   team: Pick<FantasyTeam, "roster">,
   data: { games: ProGame[]; settings: LeagueSettings; injuries: InjuryReport[] },
   today: number,
+  /** Jack's Never drop list: the return never cuts them. */
+  noDrop?: ReadonlySet<number>,
 ): ReturnPlan[] {
   const injured = absences(team.roster, data.injuries, today);
   if (![...injured.keys()].some((id) => team.roster.find((p) => p.id === id)?.slot === "IR")) {
@@ -29,7 +31,7 @@ export function ilReturnPlan(
     data.settings.regularSeasonWeeks,
     injured,
   );
-  return teamValue(team.roster, ctx).activations.map((a) => ({
+  return teamValue(team.roster, ctx, noDrop).activations.map((a) => ({
     ...a,
     absence: injured.get(a.player.id)!,
   }));

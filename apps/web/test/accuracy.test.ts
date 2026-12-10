@@ -30,6 +30,13 @@ describe("bestProjection", () => {
     expect(bestProjection(30, null, 0.6)).toBe(30);
     expect(bestProjection(30, 20, 0.6)).toBeCloseTo(24);
   });
+  it("mixes in DARKO where it projects him while its weight is above 0, then Vegas", () => {
+    expect(bestProjection(30, null, 0, 20, 0.6)).toBeCloseTo(24);
+    expect(bestProjection(30, null, 0, null, 0.6)).toBe(30);
+    expect(bestProjection(30, null, 0, 20, 0)).toBe(30);
+    // DARKO first (24), then the props blend on top: 0.5 × 24 + 0.5 × 10.
+    expect(bestProjection(30, 10, 0.5, 20, 0.6)).toBeCloseTo(17);
+  });
 });
 
 describe("accuracyBySource", () => {

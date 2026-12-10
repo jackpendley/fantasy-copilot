@@ -14,7 +14,6 @@ import { after } from "next/server";
 import { PRO_TEAM_BY_ID, type RosterPlayer } from "@fantasy-copilot/espn";
 import { fantasyPoints, normalizeStatus, withDerived } from "@fantasy-copilot/fantasy-core";
 import {
-  fetchGameLog,
   fetchGameSummary,
   fetchScoreboard,
   parseBoxScore,
@@ -49,7 +48,7 @@ import { loadDraftPicks, nbaSchedule } from "./data";
 import { marketContext, marketValue } from "./market";
 import { propsForGames } from "./market-data";
 import { scoreGames, summarize } from "./player";
-import { loadPlayer, loadPlayerPool } from "./pool";
+import { gameLog, loadPlayer, loadPlayerPool } from "./pool";
 import { factorOn, type OutTeammate, type SkippedTeammate } from "./context-factor";
 import { defenseGames } from "./defense-table";
 import { gameEnvironment, matchupFactor, perGameProjection } from "./projection";
@@ -249,6 +248,24 @@ export async function loadPlayerCard(
   const { sp, data, pool } = poolData;
   const pl = p.entry.player;
   const scoring = data.settings.scoring;
+  const season = p.season;
+  // Last season's log, yesterday's scores and the advanced numbers need only the player: they're
+  // read now, together, and used further down.
+  const logsRead = Promise.all([
+    p.logSeason === season ? gameLog(id, season - 1).catch(() => []) : Promise.resolve(p.log),
+    fetchScoreboard(
+      dateForScoringPeriod(Math.max(1, sp - 1)).replace(/-/g, ""),
+      memoFetch(60_000),
+    ).catch(() => []),
+  ]);
+  // Advanced numbers, this season and last. Never block the card.
+  const advancedRead = Promise.all([
+    espnAdvanced(id, season).catch(() => null),
+    espnAdvanced(id, season - 1).catch(() => null),
+    pbpPlayer(pl.name, pl.proTeam, season).catch(() => null),
+    pbpPlayer(pl.name, pl.proTeam, season - 1).catch(() => null),
+    darkoView(pl.name, pl.proTeam, scoring).catch(() => null),
+  ]);
   const games = await nbaSchedule(espnConfig().season);
   const isHis = (g: (typeof games)[number]) =>
     g.homeProTeamId === pl.proTeamId || g.awayProTeamId === pl.proTeamId;
@@ -313,14 +330,7 @@ export async function loadPlayerCard(
   const vegas = vegasProjection(nextProps, pl.projection?.stats, ours.fppg, scoring);
 
   // Game logs: this season and last, plus recent games ESPN's log hasn't picked up yet.
-  const season = p.season;
-  const [lastLog, yesterdayBoard] = await Promise.all([
-    p.logSeason === season ? fetchGameLog(id, season - 1).catch(() => []) : Promise.resolve(p.log),
-    fetchScoreboard(
-      dateForScoringPeriod(Math.max(1, sp - 1)).replace(/-/g, ""),
-      memoFetch(60_000),
-    ).catch(() => []),
-  ]);
+  const [lastLog, yesterdayBoard] = await logsRead;
   const thisLog: GameLogEntry[] = p.logSeason === season ? [...p.log] : [];
   const inLog = new Set(thisLog.map((g) => g.gameId));
   const lateGames = [
@@ -414,14 +424,7 @@ export async function loadPlayerCard(
       ? pl.season.stats
       : (pl.projection?.stats ?? {});
 
-  // Advanced numbers, this season and last. Never block the card.
-  const [espnNow, espnLast, pbpNow, pbpLast, darko] = await Promise.all([
-    espnAdvanced(id, season).catch(() => null),
-    espnAdvanced(id, season - 1).catch(() => null),
-    pbpPlayer(pl.name, pl.proTeam, season).catch(() => null),
-    pbpPlayer(pl.name, pl.proTeam, season - 1).catch(() => null),
-    darkoView(pl.name, pl.proTeam, scoring).catch(() => null),
-  ]);
+  const [espnNow, espnLast, pbpNow, pbpLast, darko] = await advancedRead;
 
   if (!pbpNow && !pbpLast) after(() => ensurePbpPlayers([season, season - 1]).catch(() => {}));
 

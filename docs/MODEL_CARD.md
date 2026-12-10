@@ -1983,6 +1983,80 @@ Mean (median in brackets). "Same" means a counted absence in his position group.
 
 **Limit:** the logs hold only games played. DNPs are invisible, which is likely to understate the bench effect. This is studied separately (idea 2).
 
+### Result (2026-12-10): passes on 2019-25, not on 1993-2003, so it does not pass; nothing changes
+
+The pre-registration was merged at #247 before these runs. DRY counts: A has 56,941 affected player-games of 132,968, and B has 48,207 of 205,462. Both gates were met.
+
+| Squared error (decides), affected | Change − shipped | 95% CI           | n (player-seasons) |
+| --------------------------------- | ---------------- | ---------------- | ------------------ |
+| **A. 2019-25**                    | **−1.674**       | [−2.115, −1.232] | 56,941 (2,701)     |
+| **B. 1993-2003**                  | **+0.013**       | [−0.218, +0.244] | 48,207 (3,226)     |
+
+**Described (squared; absolute; signed error shipped → change):**
+
+| Rows                | A. 2019-25                                     | B. 1993-2003                                   |
+| ------------------- | ---------------------------------------------- | ---------------------------------------------- |
+| Under 22 minutes    | −2.604 [−3.202, −2.006]; +0.039; −1.14 → −0.22 | −0.190 [−0.501, +0.121]; +0.093; −0.59 → +0.01 |
+| 22+ minutes         | −0.656 [−0.915, −0.398]; −0.008; −0.79 → −0.64 | −0.312 [−0.469, −0.156]; +0.002; −0.55 → −0.42 |
+| Same position group | −4.408 [−5.298, −3.518]; −0.020; −1.71 → −0.78 | −1.044 [−1.592, −0.495]; +0.071; −1.19 → −0.53 |
+| Every player-game   | −0.889 [−1.222, −0.555]; +0.027; −0.22 → −0.01 | +0.202 [+0.098, +0.305]; +0.035; −0.05 → +0.03 |
+
+**Reading:**
+
+- **Modern seasons:** the change is clearly better on the mean. Same-group players are the largest gain, and the shipped stack under-projects affected games by 1.0 point, down to 0.4 with the change.
+- **1993-2003:** same-group players still gain (−1.04), but other-group bench players don't. Overall it's neutral on affected games and worse on every game.
+- **Likely reason, not tested:** rotations of that era were shorter, and bench minutes didn't move to other positions the same way.
+- **As registered, both were needed, so it does not pass.** Nothing changes.
+- **A forward test on 2026-27 would be new data in the modern era.** Starting one is Jack's call, put to him Dec 10. A same-group-only variant could be declared before any 2026-27 outcome, but it can't be judged on A or B, which have now been seen.
+
+## Explorations: blowouts, a player's own history, stat overlap, DNPs (2026-12-10, not tests)
+
+Jack (Dec 10) asked to explore every idea for absences. Each is read against the shipped stack on exploration data only. The fits are in-sample, so a gain here is an upper bound, not a result.
+
+- **Scripts:**
+  - `apps/web/scripts/explore-absence-ideas.ts` (A–C; 2017-18, 2018-19, 2025-26);
+  - `apps/web/scripts/explore-dnp.ts` (D; box scores 2010-11 to 2012-13, not used for this question before).
+- **Shared stack:** `scripts/shipped-stack.ts`, moved out of the bench-minutes script. The bench-minutes test re-run gives the same numbers.
+
+**A. Blowouts (2018-19 and 2025-26, with lines).** Mean actual − shipped:
+
+| \|spread\| | under 20 min | 20–30 | 30+   |
+| ---------- | ------------ | ----- | ----- |
+| 0–4        | −0.07        | +0.63 | +0.00 |
+| 4–8        | +0.22        | +0.41 | +0.37 |
+| 8–12       | +0.63        | +0.50 | −0.18 |
+| 12+        | **+1.28**    | +0.25 | −0.05 |
+
+- Bench players gain in big spreads and starters lose a little.
+- **Neither correction helped,** even fitted in-sample:
+  - scaled by role: squared +0.503 [+0.197, +0.809];
+  - added for bench players only: +0.132 [−0.045, +0.309].
+- The effect is real, but too noisy per game to improve squared error. **Not pursued.**
+
+**B. His own history without that teammate (27,474 player-games with 2+ earlier such games).**
+
+- **Inputs:** his earlier FP with the main absent teammate out minus with him in, less the context model's boost tonight. The data falls in two groups: games the teammate sat and games he played.
+- **Full weight is much worse** (squared +2.9 to +13.7). Single seasons' with/without splits are noisy.
+- **Heavily shrunk:** λ 0.15–0.24 with k 3–12 games gives squared −0.53 to −0.61 (in-sample).
+- A small signal: about a fifth of a player's own split carries over. It's worth a test only on top of a passing absence model, and it can't be tested on the seasons above. **Candidate for the 2026-27 forward data.**
+
+**C. Stat overlap (35,185 player-games with a counted absence).**
+
+- **Inputs:** the share of his FP that comes from stats the absent player took a big share of, beyond the absent player's FP share.
+- **Terciles** of overlap (low to high): actual ÷ shipped − 1 = +0.100, +0.079, +0.118. Not monotonic, no signal; the in-sample fit is worse (+0.386).
+- **Not pursued** (like opponent defense per stat, candidate E).
+
+**D. DNPs (players who dressed and didn't play; 76,070 dressed player-games).**
+
+| Minutes when playing | Under 10 | 10–15 | 15–20 | 20–25 | 25–30 | 30+   |
+| -------------------- | -------- | ----- | ----- | ----- | ----- | ----- |
+| DNP rate             | 47.8%    | 27.3% | 16.6% | 14.1% | 12.8% | 11.1% |
+
+- **Historical box scores mix injury DNPs with coach's decisions.** That's why starters show 11%: in production, a ruled-out player is known before tip.
+- **A key teammate out doesn't lower bench DNP rates here** (0–10 min: 45.0% vs 50.4%; 10–15: 29.7% vs 25.0%). Rest nights and tanking teams confound it.
+- **What production adds:** `game_participation` records ESPN's DNP reason ("COACH'S DECISION" vs injury) and starters. The question can be answered properly on 2026-27, which needs database access (requested Dec 10).
+- **Grading gap:** `game_results` and every accuracy number score only games played. A bench player who sits in Jack's lineup scores 0, and no test sees it.
+
 ## Pre-registration: test 5a — how long a ruled-out player stays out (2026-12-11, before any outcome)
 
 **Why (Jack, Dec 7 and Dec 11):** ESPN listed Porzingis "Expected return: Jan 2" after he stepped away from basketball, and the season simulation rated adding him the top move. Jack read the news and judged he won't be back this season. "You should be able to make this conclusion": the app should read the same signals, and only with evidence that it does better than ESPN's date. This extends the Nov 6 pre-registration (ESPN's dates plus a lag), which stays as registered and is reported alongside.
@@ -2023,6 +2097,36 @@ Mean (median in brackets). "Same" means a counted absence in his position group.
 - **Passes if:** both intervals lie entirely below 0.
 - **Use:** Part L uses reason × duration if Part H passes, otherwise duration-only. Part H alone ships nothing.
 - **Harness:** `apps/web/scripts/backtest-absence-length.ts`, with game logs from `data/local/backtest/`.
+
+### Part H result (2026-12-11): passes
+
+One evaluation, after the pre-registration merged (#248).
+
+- **Data:**
+  - Reasons from the cached official reports. Outcomes from ESPN game logs of the 373 players in the current league's pool, so players who have since left the league are missing. Coverage: 2,471 of 2,474 test-season team games had a pre-tip report.
+  - Units, matched to a pool player:
+    - 2023-24: 3,231;
+    - 2024-25: 4,637;
+    - 2025-26: 5,440 (291 players).
+
+| Test 2025-26   | Duration-only | Reason × duration | Difference (95%, by player) |
+| -------------- | ------------: | ----------------: | --------------------------- |
+| Squared error  |        11.156 |            10.364 | −0.778 [−1.173, −0.382]     |
+| Absolute error |         2.962 |             2.744 | −0.199 [−0.261, −0.137]     |
+
+- **The groups that move it (test season, mean games missed of the next 10):**
+
+  | Group    | Actual | Duration-only | Reason × duration |
+  | -------- | -----: | ------------: | ----------------: |
+  | Major    |   8.41 |          7.05 |              8.21 |
+  | Illness  |   2.28 |          4.29 |              2.27 |
+  | Rest     |   3.33 |          4.51 |              2.72 |
+  | Personal |   5.87 |          5.68 |              3.75 |
+
+  Personal is the one the model got wrong: 2025-26's personal absences ran longer than the two fit seasons' (145 units).
+
+- **Games already missed** carries most of the signal on its own. A player who missed none so far missed 3.0 of the next 10; after 30 or more, 8.1.
+- **Part L's model:** frozen as `apps/web/lib/nba/models/absence-length.json`, refitted on all three seasons. Personal is then 4.73 on average.
 
 ### Part L: does it beat ESPN's date? (2026-27 live log; the decision)
 
@@ -2092,6 +2196,36 @@ Mean (median in brackets). "Same" means a counted absence in his position group.
 **When:** one evaluation. `f` is printed from the fit seasons before the test seasons are read.
 
 **Harness:** `apps/web/scripts/backtest-return-level.ts`.
+
+### Test 5b result (2026-12-11): passes
+
+One evaluation, after the pre-registration merged (#248). `f` was printed from the fit seasons before the test seasons were read:
+
+- games 1–2: **0.633**;
+- games 3–5: **0.864**;
+- games 6–10: **0.947**.
+
+Fit: 12,330 games, 1,563 returns. Test: 10,017 games, 1,297 returns (2018-19 to 2025-26).
+
+| Test units                         |  Games | Returns | Actual | Baseline | Δ squared (95%)          | Δ absolute (95%)            |
+| ---------------------------------- | -----: | ------: | -----: | -------: | ------------------------ | --------------------------- |
+| **All (the decision)**             | 10,017 |   1,297 |  10.86 |    11.79 | **−6.69 [−8.88, −4.50]** | **−0.535 [−0.620, −0.450]** |
+| Mid-season                         |  6,276 |     830 |  11.55 |    12.27 | −5.16 [−8.07, −2.25]     | −0.457 [−0.569, −0.345]     |
+| Season-opening                     |  3,741 |     568 |   9.71 |    10.98 | −10.72 [−13.97, −7.47]   | −0.760 [−0.899, −0.620]     |
+| Games 1–2                          |  2,617 |   1,295 |   8.61 |    11.59 | −19.47 [−25.56, −13.38]  | −1.196 [−1.402, −0.989]     |
+| Games 3–5                          |  3,339 |   1,150 |  10.89 |    11.41 | −0.42 [−2.28, 1.44]      | −0.234 [−0.299, −0.169]     |
+| Games 6–10                         |  4,061 |     914 |  12.30 |    12.23 | +0.11 [−0.70, 0.91]      | −0.048 [−0.075, −0.021]     |
+| Last season ≥ 20 FP/G (added*)     |  1,434 |     160 |  22.66 |    25.10 | −14.48 [−27.04, −1.92]   | −0.695 [−1.095, −0.295]     |
+| ≥ 20 FP/G, season-opening (added*) |    296 |      33 |  19.24 |    22.38 | −28.79 [−52.68, −4.91]   | −0.977 [−1.790, −0.164]     |
+
+- **\* Added after the pre-registration and before the test was judged, reported only.** The edit adding these two rows failed on the first run, which printed every other row. A second run, identical on all the rows above, printed them.
+- **The simple baseline** (last season's FP/G) is much worse than today's projection: squared +19.47 [15.37, 23.57].
+- **Reading:**
+  - The drop is real and mostly in the first two games back. The test seasons' own ratios are 0.743, 0.954 and 1.006, so the older fit seasons overstate it a little in games 3–10.
+  - As registered, `f` is refitted on all seasons before shipping.
+  - Regulars and season-opening absences show it as clearly as everyone.
+- **ESPN's projection** isn't in these seasons. The 2026-27 comparison where `projection_snapshots` saved one is still to run (it needs the database).
+- **Harness:** `apps/web/scripts/backtest-return-level.ts`. `scripts/teammate-context.ts playerGames` gained an optional `minSo` (default 5, unchanged elsewhere) so that a return's first games count.
 
 ## Draft-day projection accuracy (baseline for the projection-model work; method set 2026-11-06)
 

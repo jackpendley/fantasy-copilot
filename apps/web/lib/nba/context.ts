@@ -45,6 +45,8 @@ export interface Absent {
   group: string | null;
   /** His minutes a game over his last 10. */
   min10: number;
+  /** His player id (read by the backtest explorations; absent from older stored payloads). */
+  id?: number;
 }
 
 /** A game a player played: the team-game ("side", unique per game and team), his team, tip. */
@@ -189,6 +191,7 @@ export function absencesByGame(
           idx,
           group: groupOf(id),
           min10,
+          id,
         });
       }
     });

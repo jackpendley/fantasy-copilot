@@ -407,6 +407,18 @@ export default async function WeekPage({
     return `/nba/week${q.size ? `?${q}` : ""}`;
   };
 
+  // Reads that need only the week and teams start now, together (each was waited for in turn).
+  const pastDays = periods.filter((d) => d < sp);
+  const pastFinalsRead = Promise.all(
+    pastDays.map(async (d) => [d, await loadLiveRosters(d, mp, true).catch(() => null)] as const),
+  );
+  // Past days' final scores, for each game line.
+  const pastBoardsRead = Promise.all(
+    pastDays.map(async (d) => [d, await loadFinalScoreboard(d)] as const),
+  );
+  const liveRead =
+    mode === "now" ? loadLiveRosters(sp, mp).catch(() => null) : Promise.resolve(null);
+
   // The props blend for players with Vegas lines, once it has passed its test (else ours).
   const perGame = await bestPerGame([...data.teams.flatMap((t) => t.roster)], data, sp);
   const {
@@ -451,10 +463,7 @@ export default async function WeekPage({
     ]);
     return [...mornings, ...through].sort((a, b) => a.t - b.t);
   };
-  const [live, history] = await Promise.all([
-    mode === "now" ? loadLiveRosters(sp, mp).catch(() => null) : Promise.resolve(null),
-    loadHistory().catch(() => []),
-  ]);
+  const [live, history] = await Promise.all([liveRead, loadHistory().catch(() => [])]);
   const myLive = liveRows(myToday, live?.get(data.me.id), data.scoreboard);
   const oppLive = opp && oppToday ? liveRows(oppToday, live?.get(opp.id), data.scoreboard) : null;
   const gamesLive = [...myLive, ...(oppLive ?? [])].some((r) => r.row.game?.state === "in");
@@ -507,19 +516,8 @@ export default async function WeekPage({
   const people = new Map(
     [...data.teams, ...data.ahead.teams].flatMap((t) => t.roster).map((p) => [p.id, p]),
   );
-  const pastFinals = new Map(
-    await Promise.all(
-      periods
-        .filter((d) => d < sp)
-        .map(async (d) => [d, await loadLiveRosters(d, mp, true).catch(() => null)] as const),
-    ),
-  );
-  // Past days' final scores, for each game line.
-  const pastBoards = new Map(
-    await Promise.all(
-      periods.filter((d) => d < sp).map(async (d) => [d, await loadFinalScoreboard(d)] as const),
-    ),
-  );
+  const pastFinals = new Map(await pastFinalsRead);
+  const pastBoards = new Map(await pastBoardsRead);
   const notRostered = [
     ...new Set(
       [...pastFinals.values()]
@@ -528,7 +526,6 @@ export default async function WeekPage({
         .filter((id) => !people.has(id)),
     ),
   ];
-  const dropped = await loadPlayersById(notRostered, sp).catch(() => new Map<number, never>());
   // Who was ruled out on each past day (no projection shown for them).
   const pastIds = [
     ...new Set(
@@ -537,10 +534,13 @@ export default async function WeekPage({
       ),
     ),
   ];
-  const outPast = await outOnDays(
-    pastIds,
-    periods.filter((d) => d < sp).map((d) => dateForScoringPeriod(d)),
-  ).catch(() => new Set<string>());
+  const [dropped, outPast] = await Promise.all([
+    loadPlayersById(notRostered, sp).catch(() => new Map<number, never>()),
+    outOnDays(
+      pastIds,
+      pastDays.map((d) => dateForScoringPeriod(d)),
+    ).catch(() => new Set<string>()),
+  ]);
   // Ruled-out players: out until ESPN's estimated return, then back.
   const out = absences([...data.ahead.me.roster, ...(oppAhead?.roster ?? [])], data.injuries, sp);
   const slots = startingSlots(data.settings.slotCounts);

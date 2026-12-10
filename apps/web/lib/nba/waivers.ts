@@ -300,13 +300,15 @@ export function waiverAnalysis(a: WaiverInputs): {
   for (const c of candidates) if (a.watch?.has(c.player.id)) shortlist.set(c.player.id, c);
 
   // Rest of season with each move, by lineup fit (positions, schedule, injuries, IL returns).
-  const baseSeason = a.season ? teamValue(a.roster, a.season) : null;
+  // This week's part is kept apart, so "later" comes from the season value alone.
+  const season = a.season && { ...a.season, untilDay: lastWeekDay };
+  const baseSeason = season ? teamValue(a.roster, season) : null;
   // A move that takes effect on a later day (a claim, or any move after the lock) leaves the
   // days before it as they are: both rosters are compared from that day on.
   const baseFrom = new Map<number, ReturnType<typeof teamValue>>();
   const seasonFrom = (day: number) => {
-    if (day <= a.season!.fromDay) return { ctx: a.season!, base: baseSeason! };
-    const ctx = { ...a.season!, fromDay: day };
+    if (day <= season!.fromDay) return { ctx: season!, base: baseSeason! };
+    const ctx = { ...season!, fromDay: day };
     if (!baseFrom.has(day)) baseFrom.set(day, teamValue(a.roster, ctx));
     return { ctx, base: baseFrom.get(day)! };
   };
@@ -318,13 +320,13 @@ export function waiverAnalysis(a: WaiverInputs): {
   // Points to wins: a weekly matchup's win chance moves by about this much per point of
   // margin (the slope of the week's win probability at an even matchup and a typical week).
   const typicalWeek = baseSeason
-    ? (7 * baseSeason.regular) / Math.max(1, regularDaysLeft(a.season!))
+    ? (7 * baseSeason.regular) / Math.max(1, regularDaysLeft(season!))
     : a.myRemaining;
   const winsPerPoint = pointsToWins(Math.max(typicalWeek, 1));
   /** A team's games in the playoff weeks (they decide the title). */
   const playoffGames = (pro: number) =>
-    [...(a.season?.gameDays.get(pro) ?? [])].filter(
-      (day) => matchupPeriodOf(day) > a.season!.regularWeeks,
+    [...(season?.gameDays.get(pro) ?? [])].filter(
+      (day) => matchupPeriodOf(day) > season!.regularWeeks,
     ).length;
   const seasonOf = (
     c: WaiverCandidate,
@@ -333,11 +335,13 @@ export function waiverAnalysis(a: WaiverInputs): {
     first = availableFrom.get(c.player.id),
     waits = delayed(c),
   ) => {
-    if (!a.season || !baseSeason) {
+    if (!season || !baseSeason) {
+      // Raw points: `ros` already counts only the games after this week.
       const delta = c.ros - d.ros;
       return {
         rosDelta: delta,
         seasonScore: delta,
+        laterScore: delta,
         addUsage: null,
         dropStarts: null,
         dropCutFor: null,
@@ -347,8 +351,8 @@ export function waiverAnalysis(a: WaiverInputs): {
     }
     // A delayed move counts from its day; otherwise the add plays once he can (a game of his
     // already under way today).
-    const from = first ?? a.season.fromDay;
-    const at = seasonFrom(waits ? from : a.season.fromDay);
+    const from = first ?? season.fromDay;
+    const at = seasonFrom(waits ? from : season.fromDay);
     const ctx =
       from > at.ctx.fromDay
         ? {
@@ -370,6 +374,7 @@ export function waiverAnalysis(a: WaiverInputs): {
     return {
       rosDelta: v.regular + v.playoffs - (b.regular + b.playoffs),
       seasonScore: weighted(v) - weighted(b),
+      laterScore: weighted(v) - weighted(b) - (weighted(v.early) - weighted(b.early)),
       addUsage: v.usage.get(c.player.id) ?? null,
       dropStarts: d.p ? (b.usage.get(d.p.id)?.starts ?? 0) : null,
       dropCutFor: d.p
@@ -408,6 +413,7 @@ export function waiverAnalysis(a: WaiverInputs): {
     // The dropped player plays until the move takes effect (a claim processes, or the day after
     // the lock or the tip it waits for); a free-agent move before the lock is immediate.
     const waits = wait || delayed(c);
+    const { laterScore, ...value } = seasonOf(c, d, first, waits);
     const keep = waits && d.p;
     const roster = [...current.filter((p) => keep || p !== d.p), { ...c.player, slot: "BE" }];
     const availableUntil = new Map(week.availableUntil ?? []);
@@ -428,14 +434,15 @@ export function waiverAnalysis(a: WaiverInputs): {
           ? null
           : winProbability(a.myBanked, a.myRemaining + deltaPts, a.oppBanked, a.oppRemaining) -
             baseWin,
-      ...seasonOf(c, d, first, waits),
+      ...value,
       netWins: 0,
       laterWins: 0,
-      laterPts: 0,
+      laterPts: laterScore,
       ...(wait && { timing: "afterTip" as const, waitDay: first - 1 }),
     };
-    // Season points include this week's; count those once, through the win chance.
-    o.laterPts = o.seasonScore - o.deltaPts;
+    // This week counts once, through the win chance. "Later" is the season value's own points
+    // after this week: subtracting the week projection's points instead mixed two models (it
+    // keeps a player an IR return cuts mid-week, and doesn't discount for missed games).
     o.laterWins = winsPerPoint * o.laterPts;
     o.netWins = (o.deltaWin ?? 0) + o.laterWins;
     return o;

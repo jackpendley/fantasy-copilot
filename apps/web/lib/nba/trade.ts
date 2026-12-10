@@ -36,6 +36,8 @@ export interface ValueContext {
   irSlots: number;
   /** Injured players: the first day each can play again (lib/nba/availability.ts). */
   outUntil: Map<number, number>;
+  /** Also total the points up to and including this day apart (`TeamValue.early`). */
+  untilDay?: number;
 }
 
 export function valueContext(
@@ -99,6 +101,8 @@ function valueAfter(p: RosterPlayer, v: number): number {
 export interface TeamValue {
   regular: number;
   playoffs: number;
+  /** The part of `regular` and `playoffs` on days up to `ctx.untilDay` (zero without it). */
+  early: { regular: number; playoffs: number };
   /** Players coming back from the IR slot, and whom the team drops to make room. */
   activations: Activation[];
   /** Per player id: games he's available for and how many he'd start, rest of season. */
@@ -258,6 +262,7 @@ export function teamValue(roster: RosterPlayer[], ctx: ValueContext): TeamValue 
 
   let regular = 0;
   let playoffs = 0;
+  const early = { regular: 0, playoffs: 0 };
   const games = new Array<number>(players.length).fill(0);
   const starts = new Array<number>(players.length).fill(0);
   const holes: Holes = { guard: 0, forward: 0, center: 0 };
@@ -281,13 +286,15 @@ export function teamValue(roster: RosterPlayer[], ctx: ValueContext): TeamValue 
       starts[k]!++;
     }
     addRoom(l.room!);
-    if (playoffDay(day)) playoffs += pts;
+    const part = playoffDay(day) ? "playoffs" : "regular";
+    if (part === "playoffs") playoffs += pts;
     else regular += pts;
+    if (ctx.untilDay != null && day <= ctx.untilDay) early[part] += pts;
   }
   const usage = new Map(
     players.map(({ p }, k) => [p.id, { games: games[k]!, starts: starts[k]! }]),
   );
-  return { regular, playoffs, activations, usage, holes };
+  return { regular, playoffs, early, activations, usage, holes };
 }
 
 /** Raw rest-of-season points (no lineup limits): how most managers size up a deal. */
@@ -318,7 +325,8 @@ export interface RosterMoves {
 /** Playoff weeks decide the title, so a playoff-week point counts double in the ranking. */
 export const PLAYOFF_WEIGHT = 2;
 
-export const weighted = (v: TeamValue) => v.regular + PLAYOFF_WEIGHT * v.playoffs;
+export const weighted = (v: Pick<TeamValue, "regular" | "playoffs">) =>
+  v.regular + PLAYOFF_WEIGHT * v.playoffs;
 
 /**
  * What each player is worth to his own team's lineup: the weighted starting points it loses

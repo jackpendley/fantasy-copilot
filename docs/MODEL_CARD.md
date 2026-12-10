@@ -2153,6 +2153,45 @@ One evaluation, after the pre-registration merged (#248).
   - the same comparison at H = 20 on the units it allows;
   - the Nov 6 lag candidate.
 
+## Pre-registration: test 5c — out for the rest of the season? (2026-12-11, before any outcome)
+
+**Why (Jack, Dec 11):** test 5a looks 10 games ahead, so it can push a return back but can't conclude "out for the season". Jack: Porzingis "is out indefinitely", so "this is just assumed". The app should reach that conclusion from the same signals, backed by evidence.
+
+**Question:** for a player listed Out, how many of his team's **remaining regular-season games** will he miss? Can a long-horizon model say when that's essentially all of them?
+
+**Unit:** as in 5a (Out on the pre-tip official report; same groups, same exclusions).
+
+**Outcome:** `M_R`, his team's games from this one to the end of the regular season that he misses before he next plays. `R` is the team's games left, this one included. Missing all of them gives `M_R = R`. The season's end isn't censoring here: it's the quantity season value counts.
+
+**Model (fitted on the fit data only):**
+
+- `S(k)` is the share of units still out k games later.
+- For each (group, games-missed bin) cell it's estimated by Kaplan–Meier, with a unit censored when the season ends. If a cell has fewer than 30 units it falls back to the group, then to the duration bin.
+- Prediction: Σ over k = 1..R of `S(k − 1)`, i.e. the expected games missed of the `R`.
+
+**Baseline:** test 5a's model (`lib/nba/models/absence-length.json` form, fitted on the same fit data), whose prediction is at most 10 games, then back.
+
+**Data:** fit 2023-24 and 2024-25; test 2025-26 (official reports and game logs, as in 5a Part H).
+
+**Metric:** squared and absolute error of `M_R`, as per-player mean differences (candidate − baseline) with a normal 95% interval.
+
+**Passes if** both intervals lie entirely below 0.
+
+**Season-out call (also pre-registered):** the model calls a player "out for the season" when its prediction is at least 90% of `R` and `R` ≥ 10. Its **precision** on the test season is the share of those calls where he missed at least 90% of `R`. Reported, and used below.
+
+**Ships (with the Dec 11 approval Jack gave in advance for passing tests):**
+
+- If 5a Part L passes, its chosen combination with ESPN's date (C1 or C2) uses this model's prediction in place of the 10-game one.
+- If Part L passes neither, but this test passes **and** the season-out precision is at least 90%, only the season-out call ships: ESPN's date everywhere, except a player the model calls out for the season counts out for the season.
+- Then the manual flag (ADR-075) stays only as an override.
+
+**When:** one evaluation. **Harness:** `apps/web/scripts/backtest-absence-length.ts` with `SEASON_OUT=1`.
+
+**Reported:**
+
+- results by group;
+- for production: which group the ESPN note maps to when the player isn't on that day's official report. "indefinitely", "stepped away", "away from the team" and "personal" map to `personal`, chosen here and untested, since history has no ESPN notes.
+
 ## Pre-registration: test 5b — the level after a long absence (2026-12-11, before any outcome)
 
 **Why:** Jack, Dec 11: a player back from a long or vague absence (Porzingis) "wouldn't … be the Porzingis he's always been." Today a player's first games back are projected like any other games. A player with no games this season gets ESPN's preseason projection: Porzingis is at 28.4 FP/G against 22.5 last season and DARKO's 14.4.

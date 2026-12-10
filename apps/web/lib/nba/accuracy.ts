@@ -29,8 +29,17 @@ export interface ScoredGame {
   opp: number | null;
 }
 
-/** Every logged pregame projection with its result (games actually played). */
+/**
+ * Every logged pregame projection with its result (games actually played). DARKO's line is
+ * looked up (per game, the costly part) only with `scoring`: without it there's no DARKO number.
+ */
 export async function scoredGames(scoring?: ScoringMap): Promise<ScoredGame[]> {
+  const darko = scoring
+    ? db()`(select s.payload->'perGame' from projection_snapshots s
+        where s.source = 'darko' and s.player_id = p.player_id and s.captured_at < p.tip
+          and s.as_of >= (p.tip at time zone 'America/New_York')::date - 2
+        order by s.as_of desc limit 1)`
+    : db()`null::jsonb`;
   const rows = await db()<
     {
       player_id: number;
@@ -49,11 +58,7 @@ export async function scoredGames(scoring?: ScoringMap): Promise<ScoredGame[]> {
   >`
     select p.player_id, to_char(p.tip at time zone 'America/New_York', 'YYYY-MM-DD') as day,
       p.model_fppg, p.vegas_fppg, p.espn_fppg, r.fp, p.context_free_fppg, p.context_factor,
-      p.prior_fppg, p.returns_fppg, p.opp_factor,
-      (select s.payload->'perGame' from projection_snapshots s
-        where s.source = 'darko' and s.player_id = p.player_id and s.captured_at < p.tip
-          and s.as_of >= (p.tip at time zone 'America/New_York')::date - 2
-        order by s.as_of desc limit 1) as darko_line
+      p.prior_fppg, p.returns_fppg, p.opp_factor, ${darko} as darko_line
     from pregame_projections p
     join game_results r using (game_id, player_id)
     where p.snapshot = 'pregame'

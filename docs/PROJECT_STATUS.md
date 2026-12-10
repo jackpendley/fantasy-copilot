@@ -2,7 +2,7 @@
 
 ## Where things stand
 
-**Live** at **https://fantasycopilot.vercel.app** (Vercel Pro; Neon Postgres). Production runs main.
+**Live** at **https://fantasycopilot.vercel.app** (Vercel Pro until Jack downgrades to Hobby, audited safe Dec 10; Neon Launch, Free planned). Production runs main.
 
 **Production health (Dec 10, from Settings):**
 
@@ -51,12 +51,30 @@ Jack saw add suggestions for players who won't play: Butler, Jalen Williams and 
 - No card cuts a protected player.
 - Duren's estimate slid again, to Dec 16.
 
+## Speed work (Dec 10, docs/COMPUTE.md §16)
+
+Jack asked for the plan audit, a baseline and the improvements, merging the clear ones.
+
+| PR               | What                                                                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| #231, #254       | Page-speed reports kept by the browser until stored (none lost), with their device (home-screen app, phone browser, desktop) |
+| #230             | Season value 2× faster, same numbers (Moves, trade search)                                                                   |
+| #246             | Bug: Moves' roster fit undercounted open days when an IR return forces a cut                                                 |
+| #232, #233, #234 | League, Matchup and player card reads run together                                                                           |
+| #237             | Chart library only where charts are                                                                                          |
+| #241             | Model page 20× faster cold; index for the nightly DARKO check                                                                |
+
+**Production (desktop, warm):** Moves 3.0 → ~1.9 s, Matchup 1.1 → ~0.4 s, Free agents 0.94 → 0.29 s, Model up to 1.9 → ~0.35 s.
+
 ## Jack's decisions (Dec 10)
 
 - **Model changes:** a change, either way, can be made mid-season, but only after Jack approves it with the evidence in front of him. This replaces the Nov 17 "nothing pulled mid-season" rule.
 - **Main goal for absences:** model who gains by role and minutes, not one boost for every teammate. Confirm it with data and tests.
 
 ## Waiting on Jack
+
+- **Plans (Dec 10):** Vercel Pro → Hobby today (the Dec 10 – Jan 10 cycle wasn't invoiced yet; cancel if the dialog asks to move or delete the database). Neon Launch → Free a few days later, outside game time.
+- **Phone data:** use the home-screen app as usual; Settings → Performance now shows its page speed apart.
 
 0. **Injury tests (Dec 11):**
    - **Run Part L of test 5a.** It reads the database, prints aggregates only and is read-only. Put `DATABASE_URL` in `apps/web/.env.local`, then:
@@ -74,6 +92,8 @@ Jack saw add suggestions for players who won't play: Butler, Jalen Williams and 
    - The Dec 10 exploration shows the bench-minutes term helps the first and slightly hurts the second.
 
 ## Next tasks
+
+- **Speed (after a week of device data):** compare the home-screen app's LCP and INP with Speed Insights; then shrink the largest pages' HTML (Moves 342 KB, Trends 266 KB, Free agents 197 KB), the main cost left on a phone. A small one: the player page repaints its injury note after it becomes interactive (it was so before Dec 10 too).
 
 0. **Injury inputs (pre-registered #248; results in MODEL_CARD; harnesses in #250).**
    - **5a, Part H: passes.** The official report's reason with games already missed beats games-missed alone on 2025-26 (squared −0.78, absolute −0.20; both intervals below 0). The model is frozen in `lib/nba/models/absence-length.json`.

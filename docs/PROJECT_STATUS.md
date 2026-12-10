@@ -33,12 +33,32 @@
 | #236 | Official report health; Model page wording (approval rule, shadow line).                                                                           |
 | this | Exploration of who gains when a regular sits, by role (MODEL_CARD, Dec 10).                                                                        |
 
+## Moves fixes (Jack's session, Dec 7–10)
+
+Jack saw add suggestions for players who won't play: Butler, Jalen Williams and Mark Williams (out for the season), Porzingis (stepped away; ESPN says Jan 2) and Pippen Jr. Plan: `~/.claude/plans/pasted-content-id-b5e2-i-m-considering-quiet-torvalds.md`.
+
+| PR   | What                                                                                                                                                                                                                          |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #235 | **ADR-072:** the quick estimate's "rest of season" comes from the season value alone. Subtracting the week projection's points gave "drop Green, add anyone" about +48 phantom points whenever an IR return fell in the week. |
+| #238 | **ADR-073:** Never drop covers the cut an IR return makes (Moves had said "you'd drop Wilson"), on Jack's roster only.                                                                                                        |
+| #240 | **ADR-074:** Best Moves keeps an add only when the deep check backs a drop (≥ 80% title chance, or wins clearly up with title ≥ 50%). The rest fold into "Checked: no clear gain".                                            |
+| #243 | **ADR-075:** "Treat as out for the season" on a ruled-out player's card (migration 0038). Labeled "(your call)". ESPN's fields and the status log are untouched.                                                              |
+
+**Checked on production (Dec 10):**
+
+- Best Moves shows Nembhard and Gillespie, with Ighodaro folded (34%).
+- None of the five players above appears.
+- No card cuts a protected player.
+- Duren's estimate slid again, to Dec 16.
+
 ## Jack's decisions (Dec 10)
 
 - **Model changes:** a change, either way, can be made mid-season, but only after Jack approves it with the evidence in front of him. This replaces the Nov 17 "nothing pulled mid-season" rule.
 - **Main goal for absences:** model who gains by role and minutes, not one boost for every teammate. Confirm it with data and tests.
 
 ## Waiting on Jack
+
+0. **Porzingis:** mark him out for the season on his card if you still expect that (ADR-075). Nothing is set yet.
 
 1. **DARKO in the blend:**
    - Its test still passes: weight 0.6, 9.42 vs 9.55 on 2,545 games.
@@ -50,6 +70,19 @@
    - The Dec 10 exploration shows the bench-minutes term helps the first and slightly hurts the second.
 
 ## Next tasks
+
+0. **Injury inputs (Jack, Dec 7: "bugs now, tests next").** Pre-register each in MODEL_CARD before reading any data, then its own PR:
+   - **5a. Return dates.**
+     - **Data:** `status_events`. ESPN's `return_date` and detail text since Oct 27, every player on the feed (`everyInjury`), plus the official report's reasons.
+     - **Baseline:** ESPN's date.
+     - **Candidate signals:** how often the date has slid, days already out, the official report's reason, and text flags such as "indefinitely", "stepped away", "no timetable".
+     - **Metric:** error in games missed, walk-forward.
+   - **5b. Level after a long absence.**
+     - **Data:** box scores, 1993–2017 and 2024–26.
+     - **Baseline:** today's rule (ESPN preseason for a player with no games).
+     - **Candidates:** a blend with last season's FP/G, and a ramp for the first games back after 20+ missed.
+     - **Must also beat:** ESPN and a simple baseline. Relates to the pending DARKO decision.
+   - Both need the same error-measure decision as the bench-minutes test.
 
 1. **After Jack decides the measure:** pre-register the bench-minutes test (the context model + room-scaled minutes), with β, S and cap frozen from the exploration seasons.
    - Data: 1993-2003 box-score seasons, which no context test has evaluated, then a 2026-27 shadow.

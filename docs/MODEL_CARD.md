@@ -2057,6 +2057,57 @@ Jack (Dec 10) asked to explore every idea for absences. Each is read against the
 - **What production adds:** `game_participation` records ESPN's DNP reason ("COACH'S DECISION" vs injury) and starters. The question can be answered properly on 2026-27, which needs database access (requested Dec 10).
 - **Grading gap:** `game_results` and every accuracy number score only games played. A bench player who sits in Jack's lineup scores 0, and no test sees it.
 
+## Pre-registration: shadow test 2 — bench minutes, same group only, own history (2026-12-10, before any value is logged)
+
+**Why (Jack, Dec 10):**
+
+- The bench-minutes change passed on 2019-25 and failed on 1993-2003.
+- Jack asked whether the old era is a fair judge. It isn't fully: the change acts on rotations, and those differ by era (the old seasons' other-group bench players didn't gain).
+- So this season's games, the modern era and new data, decide.
+- Jack approved this shadow test, with the own-history adjustment added.
+
+**Candidates.** Each is added to the logged `model_fppg` (ours alone, before the DARKO mix). All are frozen and used by nothing.
+
+| Column            | Candidate                                                       | Settings                                                                |
+| ----------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `bench_fppg`      | the bench-minutes change, as #247                               | β 0.04, S 2, cap 30; the added minutes go through environment × defense |
+| `bench_same_fppg` | the same, from same-group regulars only                         | as above; declared now, before any 2026-27 value                        |
+| `own_fppg`        | the exploration's own-history term (#252), on the shipped model | λ 0.18, k 6                                                             |
+
+- **Code:** `benchCandidates` in `lib/nba/context.ts`, logged at the pregame snapshot (`pregame_projections`, migration 0042).
+- **Who's out:** regulars from the stored context with tonight's out status (NBA.com > official report > ESPN), as the shipped context reads them.
+- **Full strength:** his last 10 games without a context adjustment.
+- **Own history:** a teammate is "without" in his team's games after that teammate's first game this season that the teammate didn't play. This approximates the backtest's absence rule.
+
+**Window:** from the first pregame snapshot with these columns through the regular season.
+
+**Two looks, the same as the Dec 7 shadow test:**
+
+- after games on 2027-01-14 (judged Jan 15);
+- after the regular season (after Apr 20).
+
+**Gate:** 1,000 affected player-games per candidate per look. Affected means the candidate differs from `model_fppg`.
+
+**Decides (Jack, Dec 10): squared error.**
+
+- **Measure:** (candidate − actual)² − (model − actual)² on affected games, per-player means, normal interval at 97.5% (two looks).
+- **A candidate passes at a look if the whole interval is below 0.** A candidate that passes at look 1 isn't judged again.
+- **Described:**
+  - absolute error;
+  - signed error;
+  - under 22 / 22+ full-strength minutes;
+  - bench and bench-same against each other.
+- **Multiplicity:** three candidates at two looks, each at 97.5%, disclosed. A single pass is weaker evidence than two passing together.
+
+**Power:**
+
+- **Look 1 is unlikely to separate.** 2019-25 needed 57,000 games for an interval of ±0.44, and a month of 2026-27 is about 3,000 affected games.
+- **The season-end look** should have roughly 15,000 affected games.
+
+**Not graded:** DNPs (production scores only games played; MODEL_CARD Dec 10, D).
+
+**Consequences:** a pass goes to Jack with the evidence; it ships only if he approves (Dec 10). A fail changes nothing.
+
 ## Pre-registration: test 5a — how long a ruled-out player stays out (2026-12-11, before any outcome)
 
 **Why (Jack, Dec 7 and Dec 11):** ESPN listed Porzingis "Expected return: Jan 2" after he stepped away from basketball, and the season simulation rated adding him the top move. Jack read the news and judged he won't be back this season. "You should be able to make this conclusion": the app should read the same signals, and only with evidence that it does better than ESPN's date. This extends the Nov 6 pre-registration (ESPN's dates plus a lag), which stays as registered and is reported alongside.

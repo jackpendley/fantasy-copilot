@@ -13,6 +13,7 @@ import { readSinceNightly } from "../nightly-fresh";
 import { readView, viewStamp, writeView } from "../view-cache";
 import {
   absencesByGame,
+  benchCandidates,
   othersNow,
   outUntilFor,
   pastAdjustments,
@@ -195,16 +196,31 @@ export function storedContext(): Promise<ContextPayload | null> {
 }
 
 /**
- * The shadow test's candidates for the pregame log (MODEL_CARD, Dec 7), with statuses as the
- * shipped context reads them; undefined without a stored context.
+ * The shadow tests' candidates for the pregame log (MODEL_CARD, Dec 7 and Dec 10), with
+ * statuses as the shipped context reads them; undefined without a stored context. `boost` is
+ * tonight's context boost in FP; `playedBy` the scoring periods a player has played.
  */
 export async function shadowFor(input: Parameters<typeof outUntilFor>[1]) {
   const [shipped, shadow] = await Promise.all([storedContext(), storedShadow()]);
   if (!shipped) return undefined;
   const outShipped = outUntilFor(shipped, input);
   const outShadow = shadow ? outUntilFor(shadow, input) : () => null;
-  return (p: RosterPlayer, opponent: number) =>
-    shadowCandidates(p, { shipped, outShipped, shadow, outShadow, opponent, today: input.today });
+  return (
+    p: RosterPlayer,
+    opponent: number,
+    boost: number,
+    playedBy: (player: number) => Set<number> | null,
+  ) => ({
+    ...shadowCandidates(p, {
+      shipped,
+      outShipped,
+      shadow,
+      outShadow,
+      opponent,
+      today: input.today,
+    }),
+    ...benchCandidates(p, { shipped, outShipped, today: input.today, playedBy, boost }),
+  });
 }
 
 /** The day this instance last checked whether the stored context is due (one look a day). */

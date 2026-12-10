@@ -61,13 +61,23 @@ export interface ProjectionContext {
   /** Opponent defense by position; loaded here when not given. */
   defense?: DefenseTable | null;
   /**
-   * The context model's shadow test (MODEL_CARD, Dec 7): a player's three candidates against
-   * `opponent` (pro team id), logged beside the projection and used by nothing else.
+   * The shadow tests (MODEL_CARD, Dec 7 and Dec 10): a player's candidates against `opponent`
+   * (pro team id), logged beside the projection and used by nothing else. `boost` is tonight's
+   * context boost in FP; `playedBy` the scoring periods a player has played.
    */
   shadow?: (
     p: RosterPlayer,
     opponent: number,
-  ) => { prior: RosterPlayer | null; returns: RosterPlayer | null; opp: number } | null;
+    boost: number,
+    playedBy: (player: number) => Set<number> | null,
+  ) => {
+    prior: RosterPlayer | null;
+    returns: RosterPlayer | null;
+    opp: number;
+    bench: number | null;
+    benchSame: number | null;
+    own: number | null;
+  } | null;
 }
 
 /**
@@ -211,6 +221,13 @@ async function storeProjections(
   const byPlayer = new Map<number, PropLine[]>();
   for (const l of lines) byPlayer.set(l.playerId, [...(byPlayer.get(l.playerId) ?? []), l]);
   const rows = [];
+  // Scoring periods each player has played (the Dec 10 shadow test's own-history candidate).
+  const playedBy = (id: number) => {
+    const games = ctx.players.get(id)?.games;
+    return games
+      ? new Set(games.filter((x) => (x.line.MIN ?? 0) > 0).map((x) => x.scoringPeriodId))
+      : null;
+  };
   for (const p of ctx.players.values()) {
     if (p.proTeamId !== g.homeProTeamId && p.proTeamId !== g.awayProTeamId) continue;
     const base = perGameProjection(p, ctx.sp).fppg;
@@ -225,20 +242,24 @@ async function storeProjections(
     const props = byPlayer.get(p.id) ?? [];
     // Who's out of his team tonight (the context-aware projection), and his projection without it.
     const context = factorOn(p, ctx.sp);
-    const shadow = ctx.shadow?.(p, home ? g.awayProTeamId : g.homeProTeamId) ?? null;
+    const model = base * env * matchup * context;
+    const contextFree =
+      (p.context ? perGameProjection({ ...p, context: undefined }, ctx.sp).fppg : base) *
+      env *
+      matchup;
+    const shadow =
+      ctx.shadow?.(p, home ? g.awayProTeamId : g.homeProTeamId, model - contextFree, playedBy) ??
+      null;
     rows.push({
       game_id: g.gameId,
       player_id: p.id,
       snapshot,
       captured_at: now,
       tip: new Date(g.date),
-      model_fppg: base * env * matchup * context,
+      model_fppg: model,
       matchup_factor: matchup,
       context_factor: context,
-      context_free_fppg:
-        (p.context ? perGameProjection({ ...p, context: undefined }, ctx.sp).fppg : base) *
-        env *
-        matchup,
+      context_free_fppg: contextFree,
       vegas_fppg: vegasProjection(props, p.projection?.stats, base, ctx.scoring)?.fppg ?? null,
       espn_fppg: p.projection?.avg ?? null,
       prior_fppg: shadow?.prior
@@ -251,6 +272,10 @@ async function storeProjections(
         ? perGameProjection(shadow.returns, ctx.sp).fppg * env * matchup * context
         : null,
       opp_factor: shadow?.opp ?? null,
+      // Dec 10 shadow test: minutes added before environment and defense, own history after.
+      bench_fppg: shadow?.bench != null ? model + shadow.bench * env * matchup : null,
+      bench_same_fppg: shadow?.benchSame != null ? model + shadow.benchSame * env * matchup : null,
+      own_fppg: shadow?.own != null ? model + shadow.own : null,
     });
   }
   if (!rows.length) return;
@@ -269,6 +294,9 @@ async function storeProjections(
     "prior_fppg",
     "returns_fppg",
     "opp_factor",
+    "bench_fppg",
+    "bench_same_fppg",
+    "own_fppg",
   ] as const;
   await (snapshot === "close"
     ? db()`
@@ -278,7 +306,8 @@ async function storeProjections(
           matchup_factor = excluded.matchup_factor, context_factor = excluded.context_factor,
           context_free_fppg = excluded.context_free_fppg, vegas_fppg = excluded.vegas_fppg,
           prior_fppg = excluded.prior_fppg, returns_fppg = excluded.returns_fppg,
-          opp_factor = excluded.opp_factor
+          opp_factor = excluded.opp_factor, bench_fppg = excluded.bench_fppg,
+          bench_same_fppg = excluded.bench_same_fppg, own_fppg = excluded.own_fppg
       `
     : db()`insert into pregame_projections ${db()(rows, ...cols)} on conflict do nothing`);
 }

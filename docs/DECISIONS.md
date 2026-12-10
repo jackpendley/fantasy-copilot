@@ -1113,7 +1113,7 @@
   - **Charts:** database compute and transfer per whole day colored by rating, the month so far against the budget and alert lines, awake hours, size, simulation speed by trigger, runners by outcome, background CPU, page speed by route, and a grid of every logged job's days (red for a failure, tap for why).
   - Each chart has "Show numbers". Every series is aggregated in SQL (`lib/perf-metrics.ts`).
 
-## ADR-072: Never drop covers the cut an IR return makes (2026-12-10)
+## ADR-073: Never drop covers the cut an IR return makes (2026-12-10)
 
 - **Why:** ADR-060 promised that "Never drop" keeps a player out of every drop the app suggests, the simulations included. The cut an IR return makes (`teamValue`'s activations, ADR-026) ignored it. On Nov 19 the Moves card for Nembhard said "when Duren is back from IL, you'd drop Wilson", and the season simulation played that cut (`simRoster`'s `irCut`).
 - **Decision:** `teamValue(roster, ctx, keep)` never cuts a player in `keep` for an IR return. If everyone left is protected, it cuts anyway, so the roster never grows (ADR-032).

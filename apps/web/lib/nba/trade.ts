@@ -10,9 +10,10 @@
 import type { ProGame, RosterPlayer } from "@fantasy-copilot/espn";
 import {
   expandSlots,
-  greedyLineup,
   irEligible,
   isStartingSlot,
+  seatGreedy,
+  slotMask,
   type Position,
 } from "@fantasy-copilot/fantasy-core";
 import { matchupPeriodOf } from "./calendar";
@@ -146,10 +147,19 @@ export function teamValue(roster: RosterPlayer[], ctx: ValueContext): TeamValue 
   // ADR-069). Every value is then a step function of the day, so the day's lineups are keyed by
   // how many of those days have passed.
   const after = players.map(({ p, v }) => valueAfter(p, v));
+  // Every player's value on a day, worked out once per day: the lineups below ask for it many
+  // times over.
+  const byDay: (Float64Array | undefined)[] = [];
   const vOn = (k: number, d: number) => {
-    const { p, v } = players[k]!;
-    const c = p.teammateReturn;
-    return (c && d >= c.day ? after[k]! : v) * factorOn(p, d);
+    let day = byDay[d];
+    if (!day) {
+      day = Float64Array.from(players, ({ p, v }, i) => {
+        const c = p.teammateReturn;
+        return (c && d >= c.day ? after[i]! : v) * factorOn(p, d);
+      });
+      byDay[d] = day;
+    }
+    return day[k]!;
   };
   const changeDays = [
     ...new Set(
@@ -176,22 +186,20 @@ export function teamValue(roster: RosterPlayer[], ctx: ValueContext): TeamValue 
     for (const d of ctx.gameDays.get(p.proTeamId) ?? []) if (d >= first[i]!) mask[d]! |= 1 << i;
   });
   // The day's starters (exact greedy), solved once per set of players; with the room for more
-  // (roster fit) where the season's days are counted.
+  // (roster fit) where the season's days are counted. Values only change at a change day, so
+  // the roster is sorted best first once per stretch between them, and each day's set of
+  // players is seated in that order (the same lineup greedyLineup would pick for the set).
+  const slotsOf = players.map(({ p }) => slotMask(p.positions as Position[], ctx.openSlots));
+  const orders: number[][] = [];
   const memo = new Map<number, { starters: number[]; room?: Holes }>();
   const lineupOf = (mask: number, d: number, withRoom = false) => {
     const ph = changeDays.length ? phaseOf(d) : 0;
     const key = mask + ph * 2 ** 31;
     let s = memo.get(key);
     if (!s || (withRoom && !s.room)) {
-      const playing: number[] = [];
-      for (let i = 0; i < players.length; i++) if (mask & (1 << i)) playing.push(i);
-      s = greedyLineup(
-        playing,
-        (i) => vOn(i, d),
-        (i) => players[i]!.p.positions as Position[],
-        ctx.openSlots,
-        withRoom,
-      );
+      orders[ph] ??= players.map((_, i) => i).sort((a, b) => vOn(b, d) - vOn(a, d));
+      const { seated, room } = seatGreedy(orders[ph], slotsOf, ctx.openSlots, withRoom, mask);
+      s = { starters: seated, room };
       memo.set(key, s);
     }
     return s;

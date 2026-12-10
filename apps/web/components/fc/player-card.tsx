@@ -8,6 +8,7 @@
 // every 20 seconds, and again when the app comes back to the foreground.
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -19,7 +20,6 @@ import type { Contribution } from "@/lib/nba/card-stats";
 import type { LiveGame, PlayerCardData, SeasonBlock } from "@/lib/nba/player-card";
 import { cn } from "@/lib/utils";
 import { PercentileBadge, StatTile } from "./percentile";
-import { FpChart } from "@/components/fp-chart";
 import type { PlayerMetric } from "@/lib/nba/pbp-metrics";
 import { fpTone, toneText } from "@/lib/display";
 import { PlayerAvatar } from "./player-avatar";
@@ -33,6 +33,14 @@ interface CardApi {
   /** A player's card data (cached like the card's), e.g. for comparing two players. */
   load: (id: number) => Promise<PlayerCardData>;
 }
+
+// The chart library (recharts) is the biggest part of the app's JavaScript, and this provider is
+// on every page: the card's chart is loaded when a card opens, not with each page.
+const loadFpChart = () => import("@/components/fp-chart");
+const FpChart = dynamic(() => loadFpChart().then((m) => m.FpChart), {
+  ssr: false,
+  loading: () => <Skeleton className="h-36 w-full" />,
+});
 
 const CardContext = createContext<CardApi | null>(null);
 
@@ -104,6 +112,7 @@ export function PlayerCardProvider({ children }: { children: React.ReactNode }) 
 
   const open = useCallback(
     (id: number) => {
+      void loadFpChart();
       current.current = id;
       setOpened({ id, path: pathname });
       setError(null);

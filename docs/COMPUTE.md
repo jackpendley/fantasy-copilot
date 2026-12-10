@@ -712,3 +712,44 @@ Showing a full re-run's numbers, with the last numbers marked "updating" until t
 - **So the decision tier earns its seasons** in exactly the cases Jack would care about: a close-looking pair that is not really close.
 
 Run: `race-result-2026-11-20T0715.json` (private), 6.5 hours on a Mac (12 cores).
+
+## 16. Page speed and plan fit (Dec 10)
+
+**Baseline** (before any change, production): Moves finished loading in 3.0 s (LCP over Web Vitals' 2.5 s), Model 1.9 s on a fresh server, the player card 0.94 s P75 on the server. Every page downloaded the chart library. The app's own page-speed log had lost 8 of 11 reports. Vercel Observability's 30 days by route and the lab loads are kept privately (`baseline-2026-12-10.md`).
+
+**Method:** each change measured on a local `next start` with real ESPN reads (read-only) and a local database, one fresh server per page; outputs compared with main's (the full HTML with its data, the Moves analysis and the trade search, byte for byte); then production.
+
+| PR   | Change                                                                             | Measured                                         |
+| ---- | ---------------------------------------------------------------------------------- | ------------------------------------------------ |
+| #231 | The browser keeps page-speed reports until the server stores them (no Neon wakes)  | none lost                                        |
+| #254 | Each report says its device: home-screen app, phone browser, desktop               | —                                                |
+| #230 | `teamValue`/`greedyLineup` sort once, slot fit as bitmasks (same numbers)          | analysis 1.75 → 0.82 s; trade search 8.1 → 3.2 s |
+| #246 | Bug: Moves' roster fit counted 0 room on days a set was first solved for an IR cut | fit numbers only (e.g. 14 → 233 open guard days) |
+| #232 | The league's feeds read while ESPN's league loads                                  | every page one round trip shorter                |
+| #233 | The Matchup page's week reads run together (2 waves, not 4)                        | Week 801 → 695 ms (local)                        |
+| #234 | Card and player page reads start together; game logs reused 60 s                   | card 1,115 → 636 ms (local)                      |
+| #237 | The card's chart loads when a card opens                                           | JS on chart-free pages ~290 → ~130 KB gzipped    |
+| #241 | Model skips a DARKO lookup it never shows; index for the nightly's                 | Model 3.6 → 0.16 s (synthetic, production-sized) |
+
+**Production after (desktop, warm rounds, Dec 10 afternoon; noisy: the 15–60 s per-instance caches):**
+
+| Page        | Before      | After       |
+| ----------- | ----------- | ----------- |
+| Moves       | 3.0–3.1 s   | 1.7–2.2 s   |
+| Matchup     | 1.10–1.14 s | 0.31–0.52 s |
+| Free agents | 0.93–0.94 s | 0.28–0.30 s |
+| Model       | 0.70–1.91 s | 0.30–0.42 s |
+| League      | 1.13–1.39 s | 0.84–0.88 s |
+| Today       | 0.74–1.09 s | 0.60–0.72 s |
+| Trades      | 0.80–1.46 s | 0.28–0.39 s |
+
+**Phone (local build, Chromium as an iPhone: 4× slower CPU, slow 4G):** most pages' LCP is ~0.8 s, set by the network. Moves 2.8 → 2.0 s. Blocking time stays under 100 ms everywhere; no layout shift. What's left on phones is HTML size: Moves 342 KB, Trends 266 KB, Free agents 197 KB (~1.3 s on slow 4G for Trends alone).
+
+**Considered and not done:**
+
+- **A shared cache across instances:** Hobby's runtime cache (1M read units of 8 KB a month, shared by every project) would run out on ESPN's 1.7 MB league alone, and the stale window it fixes is ≤ 20 s.
+- **Moves precomputed in the background:** costs Hobby CPU or Neon transfer (4.3 MB analysis) for ~1 s.
+- **JSON polls instead of `router.refresh`:** ~8 CPU-min a month; refreshes already pause in hidden tabs.
+- **The session check (21 µs) and Neon's HTTP driver:** nothing to gain.
+
+**Plan fit (audit for the Hobby downgrade):** 2 h 45 m of Active CPU in the 30 days to Dec 10 (69% of Hobby), 2–7 min a day lately; every function ≤ 300 s; two daily crons (Hobby: daily, ±59 min); one owner. Lost on Hobby: Skew Protection, Observability Plus, 1-day logs (1 hour), rollback beyond the last deploy. This work lowers CPU (the analysis and trade search halve). Neon Free fits (48 CU-h, 1.2 GB a month at the Dec 10 pace); its restore window falls to 6 hours.

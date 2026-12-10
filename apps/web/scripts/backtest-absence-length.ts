@@ -123,13 +123,21 @@ async function units(
         for (let k = i - 1; k >= 0 && !p.has(order[k]!); k--) missedBefore++;
         let m = 0;
         for (let k = i; k < order.length && m < H && !p.has(order[k]!); k++) m++;
+        // Test 5c: games missed to the season's end (R = team games left, this one included).
+        let mR = 0;
+        for (let k = i; k < order.length && !p.has(order[k]!); k++) mR++;
+        const R = order.length - i;
         out.push({ season, day, player: id, group, missedBefore, m, reason: e.reason ?? "" });
+        seasonOut.set(out.at(-1)!, { mR, R });
         coverage.units++;
       }
     }
   }
   return { units: out, coverage };
 }
+
+/** Test 5c's outcome for each unit (games missed to season end, and games left). */
+const seasonOut = new Map<AbsenceUnit, { mR: number; R: number }>();
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
@@ -168,6 +176,7 @@ async function main() {
 
   const fit = FIT.flatMap((s) => all.get(s)!);
   const test = all.get(TEST)!;
+  if (process.env.SEASON_OUT) return testSeasonOut(fit, test);
   const { duration, reason } = absenceModel(fit);
   console.log(`\nPart H: fit ${fit.length} units, test ${test.length} units`);
   const sq = judge(test, (u) => (reason(u) - u.m) ** 2 - (duration(u) - u.m) ** 2);
@@ -207,6 +216,85 @@ async function main() {
     const file = new URL("../data/local/absence-model.json", import.meta.url);
     writeFileSync(file, JSON.stringify(frozen.table, null, 1));
     console.log(`\nFrozen model (all three seasons) written to ${file.pathname}`);
+  }
+}
+
+/** Kaplan–Meier S(k) = P(T > k), k = 0.., from (T, returned?) pairs; censored when not returned. */
+function kaplanMeier(xs: { t: number; event: boolean }[]): number[] {
+  const max = Math.max(0, ...xs.map((x) => x.t));
+  const s: number[] = [];
+  let surv = 1;
+  for (let j = 0; j <= max; j++) {
+    const atRisk = xs.filter((x) => x.t >= j).length;
+    const d = xs.filter((x) => x.t === j && x.event).length;
+    if (atRisk) surv *= 1 - d / atRisk;
+    s.push(surv);
+  }
+  return s;
+}
+
+/** Test 5c (MODEL_CARD pre-registration 2026-12-11): games missed to the end of the season. */
+function testSeasonOut(fit: AbsenceUnit[], test: AbsenceUnit[]) {
+  const pair = (u: AbsenceUnit) => {
+    const o = seasonOut.get(u)!;
+    return { t: o.mR, event: o.mR < o.R };
+  };
+  const curves = new Map<string, number[]>();
+  const by = (key: (u: AbsenceUnit) => string) => {
+    const m = new Map<string, AbsenceUnit[]>();
+    for (const u of fit) m.set(key(u), [...(m.get(key(u)) ?? []), u]);
+    return m;
+  };
+  const cellKey = (u: AbsenceUnit) => `c:${u.group}|${durationBin(u.missedBefore)}`;
+  const groupKey = (u: AbsenceUnit) => `g:${u.group}`;
+  const binKey = (u: AbsenceUnit) => `b:${durationBin(u.missedBefore)}`;
+  for (const key of [cellKey, groupKey, binKey])
+    for (const [k, us] of by(key))
+      if (us.length >= 30 || key === binKey) curves.set(k, kaplanMeier(us.map(pair)));
+  const curve = (u: AbsenceUnit) =>
+    curves.get(cellKey(u)) ?? curves.get(groupKey(u)) ?? curves.get(binKey(u))!;
+  const S = (c: number[], k: number) => c[Math.min(k, c.length - 1)]!;
+  const cand = (u: AbsenceUnit) => {
+    const { R } = seasonOut.get(u)!;
+    const c = curve(u);
+    let e = 0;
+    for (let k = 0; k < R; k++) e += S(c, k);
+    return e;
+  };
+  const ten = absenceModel(fit);
+  const base = (u: AbsenceUnit) => Math.min(seasonOut.get(u)!.R, ten.reason(u));
+  const mR = (u: AbsenceUnit) => seasonOut.get(u)!.mR;
+  const sq = judge(test, (u) => (cand(u) - mR(u)) ** 2 - (base(u) - mR(u)) ** 2);
+  const ab = judge(test, (u) => Math.abs(cand(u) - mR(u)) - Math.abs(base(u) - mR(u)));
+  console.log(`\nTest 5c: fit ${fit.length} units, test ${test.length} units`);
+  console.log(
+    "| Players | MSE 5a (≤10) | MSE season | Δ squared (95%) | MAE 5a | MAE season | Δ absolute (95%) |",
+  );
+  console.log("| ---: | ---: | ---: | --- | ---: | ---: | --- |");
+  console.log(
+    `| ${sq.players} | ${mean(test.map((u) => (base(u) - mR(u)) ** 2)).toFixed(2)} | ${mean(test.map((u) => (cand(u) - mR(u)) ** 2)).toFixed(2)} | ${fmt(sq)} | ${mean(test.map((u) => Math.abs(base(u) - mR(u)))).toFixed(2)} | ${mean(test.map((u) => Math.abs(cand(u) - mR(u)))).toFixed(2)} | ${fmt(ab)} |`,
+  );
+  console.log(`Passes: ${sq.hi < 0 && ab.hi < 0 ? "yes" : "no"}`);
+  const calls = test.filter((u) => {
+    const { R } = seasonOut.get(u)!;
+    return R >= 10 && cand(u) >= 0.9 * R;
+  });
+  const right = calls.filter((u) => mR(u) >= 0.9 * seasonOut.get(u)!.R);
+  console.log(
+    `Season-out calls: ${calls.length} units, ${new Set(calls.map((u) => u.player)).size} players; precision ${calls.length ? (right.length / calls.length).toFixed(3) : "n/a"} (${right.length}/${calls.length})`,
+  );
+  console.log("\n| Group | Units | Mean M_R | 5a | Season | Calls |");
+  console.log("| --- | ---: | ---: | ---: | ---: | ---: |");
+  for (const g of [...new Set(test.map((u) => u.group))].sort()) {
+    const us = test.filter((u) => u.group === g);
+    console.log(
+      `| ${g} | ${us.length} | ${mean(us.map(mR)).toFixed(2)} | ${mean(us.map(base)).toFixed(2)} | ${mean(us.map(cand)).toFixed(2)} | ${calls.filter((u) => u.group === g).length} |`,
+    );
+  }
+  if (process.env.EXPORT) {
+    const file = new URL("../data/local/season-out-curves.json", import.meta.url);
+    writeFileSync(file, JSON.stringify(Object.fromEntries(curves)));
+    console.log(`curves written to ${file.pathname}`);
   }
 }
 

@@ -2192,6 +2192,23 @@ One evaluation, after the pre-registration merged (#248).
 - results by group;
 - for production: which group the ESPN note maps to when the player isn't on that day's official report. "indefinitely", "stepped away", "away from the team" and "personal" map to `personal`, chosen here and untested, since history has no ESPN notes.
 
+### Test 5c result (2026-12-11): does not pass; nothing ships
+
+One evaluation, after the pre-registration merged (#256). Fit: 7,868 units. Test: 5,440 units, 291 players (2025-26).
+
+| Test 2025-26   | 5a's model (≤ 10, then back) | Season model (Kaplan–Meier) | Δ (95%, by player)    |
+| -------------- | ---------------------------: | --------------------------: | --------------------- |
+| Squared error  |                       187.39 |                      138.31 | +8.10 [−8.13, +24.33] |
+| Absolute error |                         7.57 |                        7.75 | +1.58 [+1.16, +2.01]  |
+
+- **Pooled squared error improves** (long absences predicted far better), but per player it doesn't. The expected value over a heavy tail raises predictions for the many short absences, so absolute error gets worse.
+- **Season-out calls:** 77 units, 22 players; **precision 0.909** (70 of 77). All but 6 were major injuries (surgery, tears, fractures).
+- **The personal group:** 2025-26's personal absences missed 16.0 of their remaining games on average. The season model predicted 4.8 and 5a 3.7: the fit seasons' personal absences were much shorter. With 145 units from few players, the history can't yet say how long a "personal" absence lasts.
+- **Consequence:**
+  - The app doesn't conclude "out for the season" by itself. ESPN's date stays.
+  - For Porzingis, Jack's call (out indefinitely, stepped away) is applied as the labeled override (ADR-075). It ends once ESPN lists him able to play.
+- **Next, if pursued:** more seasons of official reports (2021-22 and 2022-23 are in the NBA's archive) to size the personal group before any new pre-registration.
+
 ## Pre-registration: test 5b — the level after a long absence (2026-12-11, before any outcome)
 
 **Why:** Jack, Dec 11: a player back from a long or vague absence (Porzingis) "wouldn't … be the Porzingis he's always been." Today a player's first games back are projected like any other games. A player with no games this season gets ESPN's preseason projection: Porzingis is at 28.4 FP/G against 22.5 last season and DARKO's 14.4.

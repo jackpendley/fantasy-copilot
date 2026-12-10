@@ -1983,6 +1983,32 @@ Mean (median in brackets). "Same" means a counted absence in his position group.
 
 **Limit:** the logs hold only games played. DNPs are invisible, which is likely to understate the bench effect. This is studied separately (idea 2).
 
+### Result (2026-12-10): passes on 2019-25, not on 1993-2003, so it does not pass; nothing changes
+
+The pre-registration was merged at #247 before these runs. DRY counts: A has 56,941 affected player-games of 132,968, and B has 48,207 of 205,462. Both gates were met.
+
+| Squared error (decides), affected | Change − shipped | 95% CI           | n (player-seasons) |
+| --------------------------------- | ---------------- | ---------------- | ------------------ |
+| **A. 2019-25**                    | **−1.674**       | [−2.115, −1.232] | 56,941 (2,701)     |
+| **B. 1993-2003**                  | **+0.013**       | [−0.218, +0.244] | 48,207 (3,226)     |
+
+**Described (squared; absolute; signed error shipped → change):**
+
+| Rows                | A. 2019-25                                     | B. 1993-2003                                   |
+| ------------------- | ---------------------------------------------- | ---------------------------------------------- |
+| Under 22 minutes    | −2.604 [−3.202, −2.006]; +0.039; −1.14 → −0.22 | −0.190 [−0.501, +0.121]; +0.093; −0.59 → +0.01 |
+| 22+ minutes         | −0.656 [−0.915, −0.398]; −0.008; −0.79 → −0.64 | −0.312 [−0.469, −0.156]; +0.002; −0.55 → −0.42 |
+| Same position group | −4.408 [−5.298, −3.518]; −0.020; −1.71 → −0.78 | −1.044 [−1.592, −0.495]; +0.071; −1.19 → −0.53 |
+| Every player-game   | −0.889 [−1.222, −0.555]; +0.027; −0.22 → −0.01 | +0.202 [+0.098, +0.305]; +0.035; −0.05 → +0.03 |
+
+**Reading:**
+
+- **Modern seasons:** the change is clearly better on the mean. Same-group players are the largest gain, and the shipped stack under-projects affected games by 1.0 point, down to 0.4 with the change.
+- **1993-2003:** same-group players still gain (−1.04), but other-group bench players don't. Overall it's neutral on affected games and worse on every game.
+- **Likely reason, not tested:** rotations of that era were shorter, and bench minutes didn't move to other positions the same way.
+- **As registered, both were needed, so it does not pass.** Nothing changes.
+- **A forward test on 2026-27 would be new data in the modern era.** Starting one is Jack's call, put to him Dec 10. A same-group-only variant could be declared before any 2026-27 outcome, but it can't be judged on A or B, which have now been seen.
+
 ## Pre-registration: test 5a — how long a ruled-out player stays out (2026-12-11, before any outcome)
 
 **Why (Jack, Dec 7 and Dec 11):** ESPN listed Porzingis "Expected return: Jan 2" after he stepped away from basketball, and the season simulation rated adding him the top move. Jack read the news and judged he won't be back this season. "You should be able to make this conclusion": the app should read the same signals, and only with evidence that it does better than ESPN's date. This extends the Nov 6 pre-registration (ESPN's dates plus a lag), which stays as registered and is reported alongside.

@@ -2,6 +2,7 @@ import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { IlPlanNote } from "@/components/fc/il-plan-note";
 import { bestPerGame } from "@/lib/nba/best";
 import { ilReturnPlan } from "@/lib/nba/il-plan";
+import { loadPrefs } from "@/lib/nba/prefs";
 import { ApplyMoves } from "@/components/apply-moves";
 import { Callout, DateNav, PageHeader, SectionTitle } from "@/components/fc/bits";
 import { FitGroup } from "@/components/fc/fit-text";
@@ -61,12 +62,13 @@ export default async function TodayPage({
   const date = requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) ? requested : today;
   const sp = Math.min(Math.max(scoringPeriodForDate(date), 1), LAST_SCORING_PERIOD);
 
-  let data, liveRosters;
+  let data, liveRosters, prefs;
   try {
-    [data, liveRosters] = await Promise.all([
+    [data, liveRosters, prefs] = await Promise.all([
       loadLeague(sp, date),
       // Live box scores are a bonus: the page works without them.
       loadLiveRosters(sp, matchupPeriodOf(sp)).catch(() => null),
+      loadPrefs(),
     ]);
   } catch (e) {
     if (e instanceof SetupError) return <SetupNotice message={e.message} />;
@@ -143,7 +145,7 @@ export default async function TodayPage({
       {date === today && (
         <PendingMovesNote mine={pendingMoves(data.me.roster, data.ahead.me.roster)} />
       )}
-      {date === today && <IlPlanNote plan={ilReturnPlan(data.ahead.me, data, sp)} />}
+      {date === today && <IlPlanNote plan={ilReturnPlan(data.ahead.me, data, sp, prefs.noDrop)} />}
 
       {data.warnings.map((w) => (
         <Callout key={w} tone="warning">

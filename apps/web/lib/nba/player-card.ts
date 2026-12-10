@@ -54,6 +54,7 @@ import { defenseGames } from "./defense-table";
 import { gameEnvironment, matchupFactor, perGameProjection } from "./projection";
 import { afterReturn } from "./teammate-return";
 import { teamValue, valueContext } from "./trade";
+import { loadPrefs } from "./prefs";
 import { vegasProjection } from "./vegas";
 
 export interface CardGame {
@@ -230,10 +231,11 @@ export async function loadPlayerCard(
   now = new Date(),
   full = false,
 ): Promise<(PlayerCardData & { logs?: { current: LogGame[]; last: LogGame[] } }) | null> {
-  const [p, poolData, draftPicks] = await Promise.all([
+  const [p, poolData, draftPicks, prefs] = await Promise.all([
     loadPlayer(id, now),
     loadPlayerPool(now),
     loadDraftPicks().catch(() => new Map<number, number>()),
+    loadPrefs(),
   ]);
   if (!p) return null;
   const { sp, data, pool } = poolData;
@@ -426,7 +428,9 @@ export async function loadPlayerCard(
     data.settings.regularSeasonWeeks,
     absences(roster, data.injuries, sp),
   );
-  const value = teamValue(roster, ctx);
+  // On Jack's roster (or as his add), an IR return never cuts his Never drop players.
+  const mine = !owner || owner.id === data.ahead.me.id;
+  const value = teamValue(roster, ctx, mine ? prefs.noDrop : undefined);
   const usage = value.usage.get(id) ?? null;
   const cutBy = value.activations.find((a) => a.drop?.id === id) ?? null;
   const market = marketContext([...pool.map((e) => e.player)], draftPicks);

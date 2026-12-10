@@ -1112,6 +1112,10 @@
   - **Tiles:** Neon's pace against the budget and Free, the database's size, trigger to all checks, failed simulation runs, page LCP and TTFB. Each is rated good, watch or act by icon, word and color (`lib/perf-series.ts`: budgets, the 85% alert, the 20-minute target, Web Vitals' thresholds).
   - **Charts:** database compute and transfer per whole day colored by rating, the month so far against the budget and alert lines, awake hours, size, simulation speed by trigger, runners by outcome, background CPU, page speed by route, and a grid of every logged job's days (red for a failure, tap for why).
   - Each chart has "Show numbers". Every series is aggregated in SQL (`lib/perf-metrics.ts`).
+- **Dec 10: the browser keeps its reports.** In the first three days, 11 reports reached `/api/vitals` and 3 page loads were stored: the rest were held by server instances that were recycled before the database woke. Now:
+  - The browser keeps each page load's report (localStorage, up to 50) as the tab is hidden, and offers what it kept 10 seconds into its next visit.
+  - The route stores them only within 4 minutes of that instance's last query (204: the browser forgets them), else answers 202 and the browser keeps them. A report that has waited a day is stored anyway, so at most one wake a day.
+  - A load is named by when it started (`at`, the browser's clock), and is stored once however often it's offered (migration 0040). Without storage, the report goes as a beacon and is stored only if the database is awake.
 
 ## ADR-072: the quick estimate's "rest of season" comes from the season value alone (2026-12-10)
 

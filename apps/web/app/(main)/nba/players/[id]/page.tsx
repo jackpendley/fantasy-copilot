@@ -32,6 +32,9 @@ export default async function PlayerPage({
   const { season } = await searchParams;
   if (!Number.isInteger(id) || id <= 0) notFound();
 
+  // Both seasons with the card's numbers (advanced stats, percentiles) for the season view,
+  // read alongside the player (they share the league and his game log).
+  const cardRead = loadPlayerCard(id, undefined, true).catch(() => null);
   let p;
   try {
     p = await loadPlayer(id);
@@ -40,8 +43,7 @@ export default async function PlayerPage({
     return <ErrorNotice title="Couldn't load this player" message={(e as Error).message} />;
   }
   if (!p) notFound();
-  // Both seasons with the card's numbers (advanced stats, percentiles) for the season view.
-  const card = await loadPlayerCard(id, undefined, true).catch(() => null);
+  const card = await cardRead;
 
   const { entry, fa, injury } = p;
   const pl = entry.player;

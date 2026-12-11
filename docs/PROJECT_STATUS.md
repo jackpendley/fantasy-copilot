@@ -73,7 +73,7 @@ Jack asked for the plan audit, a baseline and the improvements, merging the clea
 
 ## Waiting on Jack
 
-- **Plans:** Vercel is on Hobby since Dec 10 (no December charge). Neon Launch → Free a few days later, outside game time.
+- **Plans:** Vercel is on Hobby since Dec 10, but Pro's $20 for Dec 10 – Jan 9 was still charged (invoice JAZ1COAX-0004, paid Dec 11; COMPUTE §16). Jack asks Vercel Billing for a refund. Neon Launch → Free a few days later, outside game time.
 - **Phone data:** use the home-screen app as usual; Settings → Performance now shows its page speed apart.
 
 0. **Injury tests:** all done (see Next tasks 0). Porzingis is marked out for the season as Jack's call (set Dec 11 on his card, at Jack's request). It ends when ESPN lists him able to play.

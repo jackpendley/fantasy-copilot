@@ -754,4 +754,12 @@ Run: `race-result-2026-11-20T0715.json` (private), 6.5 hours on a Mac (12 cores)
 
 **Plan fit (audit for the Hobby downgrade):** 2 h 45 m of Active CPU in the 30 days to Dec 10 (69% of Hobby), 2–7 min a day lately; every function ≤ 300 s; two daily crons (Hobby: daily, ±59 min); one owner. Lost on Hobby: Skew Protection, Observability Plus, 1-day logs (1 hour), rollback beyond the last deploy. This work lowers CPU (the analysis and trade search halve). Neon Free fits (48 CU-h, 1.2 GB a month at the Dec 10 pace); its restore window falls to 6 hours.
 
-**After the switch (Dec 10, ~2 PM):** the team is on Hobby, the Dec 10 – Jan 10 Pro invoice was dropped, and the Neon store, the three projects, every environment variable, both crons, Fluid compute (Standard, iad1) and Speed Insights carried over. The first Hobby deploy built in 2 m 13 s (Pro: ~40 s); pages, the 5-minute job (155 runs a day, ~1 CPU-minute) and Observability's error rates work as before, and page times match the Pro runs within their noise. Gone, as expected: Skew Protection, Observability's per-route durations. Active CPU: 2 h 46 m of 4 h in 30 days.
+**After the switch (Dec 10, ~2 PM):** the team is on Hobby, and the Neon store, the three projects, every environment variable, both crons, Fluid compute (Standard, iad1) and Speed Insights carried over. The first Hobby deploy built in 2 m 13 s (Pro: ~40 s); pages, the 5-minute job (155 runs a day, ~1 CPU-minute) and Observability's error rates work as before, and page times match the Pro runs within their noise. Gone, as expected: Skew Protection, Observability's per-route durations. Active CPU: 2 h 46 m of 4 h in 30 days.
+
+**The Dec 10 invoice (found Dec 11):** the Dec 10 audit read the missing "Upcoming $20" as a dropped invoice. It wasn't. Invoice JAZ1COAX-0004 came out dated Dec 10 and was paid Dec 11. It bills Pro's $20 platform fee for Dec 10 – Jan 9 in advance, plus the last cycle's usage ($2.87), which the credit covered. The downgrade came on the cycle's first day. Vercel shows no prorated credit, so a refund goes through a Billing support case (vercel.com/help). Lesson: Pro renews at the cycle's start, so a switch to avoid a month has to happen the day before.
+
+**First Hobby nights:**
+
+- Pregame ran at 3:50 PM on Dec 10, inside Hobby's ±59 min window; the nightly ran at 4:28 AM.
+- Since the switch, 11 worker runs have succeeded and none failed. Four more were cancelled before they started: they were queued behind a running job, and GitHub keeps only the newest queued run, which did the work.
+- `pbp-players` hit our own 60 s fetch timeout once at 4:29 AM. It has nothing to do with the plan: Hobby's cap is 300 s, and the same read took 7 s at 6 AM.

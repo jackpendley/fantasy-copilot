@@ -178,6 +178,7 @@ async function readLeague(scoringPeriodId: number, ymd: string) {
       games,
       injuries.list,
       scoringPeriodId,
+      context?.played,
     );
   const teams = parsed.map((t) => ({ ...t, roster: attach(t.roster) }));
   const me = teams.find((t) => t.id === teamId);
@@ -244,7 +245,7 @@ async function readFreeAgents(scoringPeriodId: number, limit = 250) {
   const free = parseFreeAgents(raw, cfg.season);
   const games = await nbaSchedule(leagueSeason()).catch(() => []);
   const withRamps = (players: RosterPlayer[]) =>
-    withReturnRamps(players, games, injuries.list, scoringPeriodId);
+    withReturnRamps(players, games, injuries.list, scoringPeriodId, context?.played);
   if (!returns.length && !context) {
     const ramped = withRamps(free.map((f) => f.player));
     return free.map((f, i) => ({ ...f, player: ramped[i]! }));

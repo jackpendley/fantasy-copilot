@@ -113,7 +113,10 @@ function contextOf(
     regulars[team] = regs.map((r) => ({ ...r, name: players.get(r.player)?.name ?? "" }));
   if (prior) return { asOf: today, adj, regulars };
   const others = Object.fromEntries(othersNow(logs, now, Date.now()));
-  return { asOf: today, adj, regulars, others };
+  const played: ContextPayload["played"] = {};
+  for (const [id, list] of logs)
+    played[id] = [...new Set(list.filter((g) => g.min > 0).map((g) => g.sp))].sort((a, b) => a - b);
+  return { asOf: today, adj, regulars, others, played };
 }
 
 /**

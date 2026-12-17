@@ -40,16 +40,15 @@ export function teamGameDays(games: ProGame[]): Map<number, number[]> {
  * - Out now (`outUntil`): if the games he has missed plus those until his return make 15 or
  *   more, his first 10 team games from the return day.
  * - Back already, after such an absence: his remaining games of the 10.
+ * `playedDays`: the scoring periods he has played this season, sorted.
  */
 export function returnRamp(
-  p: Pick<RosterPlayer, "games">,
+  playedDays: number[],
   teamDays: number[],
   today: number,
   outUntil: number | null,
 ): { day: number; factor: number }[] | undefined {
-  const played = (p.games ?? [])
-    .filter((g) => (g.line.MIN ?? 0) > 0 && g.scoringPeriodId < today)
-    .map((g) => g.scoringPeriodId);
+  const played = playedDays.filter((d) => d < today);
   const between = (a: number, b: number) => teamDays.filter((d) => d > a && d < b).length;
   const last = played.at(-1) ?? -Infinity;
 
@@ -75,15 +74,30 @@ export function returnRamp(
   return steps;
 }
 
-/** Players with their ramps attached (ESPN's absences, with Jack's calls, decide "out now"). */
-export function withReturnRamps<
-  T extends Pick<RosterPlayer, "id" | "games" | "proTeamId" | "injuryStatus">,
->(players: T[], games: ProGame[], injuries: (Report & { playerId: number })[], today: number): T[] {
+/**
+ * Players with their ramps attached (ESPN's absences, with Jack's calls, decide "out now").
+ * `played`: the scoring periods each player has played, from the recorded box scores (the stored
+ * context, lib/nba/context-run.ts); ESPN's roster entries don't carry his season's games. Without
+ * it (a context stored before Dec 17), no ramps.
+ */
+export function withReturnRamps<T extends Pick<RosterPlayer, "id" | "proTeamId" | "injuryStatus">>(
+  players: T[],
+  games: ProGame[],
+  injuries: (Report & { playerId: number })[],
+  today: number,
+  played: Record<string, number[]> | undefined,
+): T[] {
+  if (!played) return players;
   const byTeam = teamGameDays(games);
   const reports = new Map(injuries.map((i) => [i.playerId, i]));
   return players.map((p) => {
     const absence = absenceOf(p, reports.get(p.id), today);
-    const ramp = returnRamp(p, byTeam.get(p.proTeamId) ?? [], today, absence?.outUntil ?? null);
+    const ramp = returnRamp(
+      played[p.id] ?? [],
+      byTeam.get(p.proTeamId) ?? [],
+      today,
+      absence?.outUntil ?? null,
+    );
     return ramp ? { ...p, returnRamp: ramp } : p;
   });
 }

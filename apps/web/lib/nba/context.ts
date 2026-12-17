@@ -414,6 +414,11 @@ export interface ContextPayload {
   regulars: Record<string, (Regular & { name: string })[]>;
   /** Per pro team id: its other players this season (stored from Nov 20; absent before). */
   others?: Record<string, Other[]>;
+  /**
+   * Per player id: the scoring periods he has played this season, sorted (the return ramp,
+   * ADR-077; stored from Dec 17, absent before).
+   */
+  played?: Record<string, number[]>;
 }
 
 /**

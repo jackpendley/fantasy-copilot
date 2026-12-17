@@ -63,6 +63,46 @@ const ITEMS: TextItem[] = [
   ]),
 ];
 
+// 2021-22's layout: each header cell is one item ("Game Date"), with blank items between cells.
+const OLDER: TextItem[] = [
+  ...at(1, 533, [[289, "Injury Report: 01/15/22 06:30 PM"]]),
+  ...at(1, 480, [
+    [23, "Game Date"],
+    [90, " "],
+    [120, "Game Time"],
+    [200, "Matchup"],
+    [264, "Team"],
+    [425, "Player Name"],
+    [586, "Current Status"],
+    [666, "Reason"],
+  ]),
+  ...at(1, 452, [
+    [24, "01/15/2022"],
+    [121, "06:30 (ET)"],
+    [201, "TOR@MIL"],
+    [265, "Milwaukee Bucks"],
+    [426, "Guard, Test"],
+    [587, "Out"],
+    [667, "Injury/Illness - Left Ankle; Sprain"],
+  ]),
+];
+
+describe("parseInjuryReport on 2021-22's layout", () => {
+  it("reads header cells that are one item each", () => {
+    const r = parseInjuryReport(OLDER)!;
+    expect(r).not.toBeNull();
+    expect(r.entries).toEqual([
+      expect.objectContaining({
+        gameDate: "2022-01-15",
+        teamAbbr: "MIL",
+        name: "Test Guard",
+        status: "Out",
+        reason: "Injury/Illness - Left Ankle; Sprain",
+      }),
+    ]);
+  });
+});
+
 describe("parseInjuryReport", () => {
   const report = parseInjuryReport(ITEMS)!;
 

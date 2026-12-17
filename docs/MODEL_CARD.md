@@ -2481,6 +2481,24 @@ Fit: 12,330 games, 1,563 returns. Test: 10,017 games, 1,297 returns (2018-19 to 
 
 **Consequences:** a pass goes to Jack with the evidence. If he approves, the card would show both numbers (if he plays, and expected).
 
+## Check: the minutes trend never applied in production (2026-12-17)
+
+**What:** `minutesTrend` (passed Oct 20, shipped) needs 8 of his games, and it reads them from ESPN's roster entries. Those don't carry a player's season's games, so it returned 1 for everyone, all season. The same gap broke the return ramp (ADR-077 amendment) and shadow test 2 (amended above). Every forward number this season measures production without the trend.
+
+**Would it have helped?** (`scripts/check-minutes-trend.ts`) Its settings are frozen (Oct 20), so this season is out of sample.
+
+- **Method:** each logged pregame projection × the trend from his recorded games before that day (each divided by its stored context factor, as production does), on games played.
+- **Result:** the trend moves 4,399 of 6,726 games, mean factor 1.009 (14% below 0.95, 20% above 1.05). With it − without, per-player means, 95%:
+
+| Games            | Squared error       | Absolute error      |
+| ---------------- | ------------------- | ------------------- |
+| All it moves     | −0.07 [−0.98, 0.85] | +0.01 [−0.03, 0.05] |
+| Trend under 0.95 | +0.59 [−3.29, 4.46] |                     |
+| 0.95–1.05        | +0.09 [−0.46, 0.63] |                     |
+| Trend over 1.05  | +2.07 [−0.97, 5.12] |                     |
+
+- **Reading:** no measurable gain this season on top of today's model, which since added the context model, environment, defense and DARKO. So it stays as production has run it (off in practice), and turning it on or retiring it is Jack's call.
+
 ## Draft-day projection accuracy (baseline for the projection-model work; method set 2026-11-06)
 
 **What:** our pre-draft FP/G projections (`apps/draft-nba/dist/rankings.csv`, uploaded in Settings, stored privately) against this season's actual FP/G. The comparison is shown live on Players → Draft.

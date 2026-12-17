@@ -1220,3 +1220,9 @@
   - 5a Part L: ESPN's return dates beat the historical model this season.
   - 5c: the app doesn't conclude "out for the season" by itself; personal absences were too few and too variable.
   - Jack's out-for-the-season call (ADR-075) remains the way to say so.
+- **Amendment (2026-12-17): it ran backwards in production until now.**
+  - **The bug:** the ramp counted a player's games from ESPN's roster entries (`RosterPlayer.games`), which don't carry his season's games. So every player listed Out looked like he had missed every team game. Kuzma, Pritchard and McBride, Out with none missed yet, were projected at ×0.69 for their first games back. Players actually back from 15+ games got nothing: Duren, back Dec 16 after 17, showed ×1.00.
+  - **The fix:** the nightly context stores the scoring periods each player has played, from the recorded box scores (`ContextPayload.played`). The ramp reads those.
+  - **Until a context with them is stored** (the first nightly after the deploy), no ramps apply.
+  - **Not changed:** the ramp's rule and factors, as tested and approved.
+  - **The same gap** left the minutes trend (Oct 20) inactive all season. It stays as it has run, off in practice, pending Jack's call (MODEL_CARD, Dec 17).

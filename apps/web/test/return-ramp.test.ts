@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { factorOn } from "@/lib/nba/context-factor";
-import { rampFactor, returnRamp } from "@/lib/nba/return-ramp";
+import type { ProGame } from "@fantasy-copilot/espn";
+import { rampFactor, returnRamp, withReturnRamps } from "@/lib/nba/return-ramp";
 
 // Synthetic: his team plays every other day, days 2, 4, ..., 100.
 const teamDays = Array.from({ length: 50 }, (_, i) => 2 + 2 * i);
-const played = (days: number[]) => ({
-  games: days.map((d) => ({ gameId: d, scoringPeriodId: d, points: 20, line: { MIN: 30 } })),
-});
+const played = (days: number[]) => days;
 
 describe("returnRamp (ADR-077, test 5b)", () => {
   it("f by game since the return", () => {
@@ -43,6 +42,25 @@ describe("returnRamp (ADR-077, test 5b)", () => {
   it("no ramp once 10 games are played since the return", () => {
     const back = [2, ...Array.from({ length: 10 }, (_, i) => 40 + 2 * i)];
     expect(returnRamp(played(back), teamDays, 61, null)).toBeUndefined();
+  });
+
+  it("withReturnRamps reads the recorded games, not ESPN's roster entries (Dec 17)", () => {
+    // Synthetic schedule: team 1 plays days 2, 4, ..., 100. Today 41.
+    const games = teamDays.map((d) => ({
+      scoringPeriodId: d,
+      homeProTeamId: 1,
+      awayProTeamId: 2,
+    })) as ProGame[];
+    const out = { id: 1, proTeamId: 1, injuryStatus: "OUT" };
+    const back = { id: 2, proTeamId: 1, injuryStatus: "ACTIVE" };
+    const played = { 1: [2, 4, 6, 8, 10, 36, 38, 40], 2: [2, 36, 38, 40] };
+    const [a, b] = withReturnRamps([out, back], games, [], 41, played);
+    // Out with no games missed yet: no ramp (it was ×0.69 when his games were missing).
+    expect("returnRamp" in a!).toBe(false);
+    // Back after 16 missed: the rest of his 10.
+    expect((b as { returnRamp?: unknown[] }).returnRamp?.[0]).toEqual({ day: 42, factor: 0.9092 });
+    // No recorded games stored yet: no ramps at all.
+    expect(withReturnRamps([out, back], games, [], 41, undefined)).toEqual([out, back]);
   });
 
   it("factorOn multiplies the context and the ramp", () => {

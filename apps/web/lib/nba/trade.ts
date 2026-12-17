@@ -140,16 +140,21 @@ export interface Activation {
   player: RosterPlayer;
   /** First day he plays again. */
   day: number;
-  /** Cut to make room (null when there was an open spot). */
+  /** Cut to make room (null when there was an open spot or a player moved to IR instead). */
   drop: RosterPlayer | null;
+  /** Moved into the IR slot he frees: a teammate still ruled out past that day (ADR-079). */
+  toIR?: RosterPlayer | null;
 }
 
 /**
  * Projected starting-lineup points for the rest of the season. Injured players count from
  * their estimated return (`ctx.outUntil`). A player returning from the IR slot needs an
- * active spot: when the roster is full, the team drops whoever it would miss least, i.e. the
- * fewest lineup points lost from that day on (the same rule for every team), never one in
- * `keep` (Jack's Never drop list; ADR-060) unless no one else can go.
+ * active spot. When the roster is full:
+ * - a teammate still ruled out past that day (and allowed on IR) takes the IR slot he frees,
+ *   the one out longest first; his own return is then handled the same way (ADR-079);
+ * - otherwise the team drops whoever it would miss least, i.e. the fewest lineup points lost
+ *   from that day on (the same rule for every team), never one in `keep` (Jack's Never drop
+ *   list; ADR-060) unless no one else can go.
  */
 export function teamValue(
   roster: RosterPlayer[],
@@ -228,14 +233,31 @@ export function teamValue(
 
   const activations: Activation[] = [];
   let active = roster.filter((p) => p.slot !== "IR").length;
-  const returning = players
-    .map((x, i) => ({ ...x, i }))
-    .filter(({ p, i }) => p.slot === "IR" && first[i]! <= ctx.lastDay)
-    .sort((a, b) => first[a.i]! - first[b.i]!);
-  for (const { p, i } of returning) {
+  // Who's on the IR slot now; a teammate moved there joins (and comes back in his turn).
+  const onIR = new Set(players.flatMap(({ p }, i) => (p.slot === "IR" ? [i] : [])));
+  const returning = [...onIR].filter((i) => first[i]! <= ctx.lastDay);
+  while (returning.length) {
+    returning.sort((a, b) => first[a]! - first[b]!);
+    const i = returning.shift()!;
+    const p = players[i]!.p;
     const day = first[i]!;
+    onIR.delete(i);
     if (++active <= ctx.rosterLimit) {
       activations.push({ player: p, day, drop: null });
+      continue;
+    }
+    // A teammate still ruled out past his return takes the IR slot he frees: no one is cut
+    // (a swap never costs more than a cut; it only puts it off). The one out longest goes.
+    const swap = players
+      .map((x, k) => ({ ...x, k }))
+      .filter(({ k }) => k !== i && !onIR.has(k) && last[k] === ctx.lastDay && first[k]! > day)
+      .filter(({ p: x }) => irEligible(x.injuryStatus))
+      .sort((a, b) => first[b.k]! - first[a.k]! || a.v - b.v)[0];
+    if (swap) {
+      onIR.add(swap.k);
+      active--;
+      if (first[swap.k]! <= ctx.lastDay) returning.push(swap.k);
+      activations.push({ player: p, day, drop: null, toIR: swap.p });
       continue;
     }
     // What losing each player would cost the lineup from his return on (the next-best player
@@ -263,7 +285,7 @@ export function teamValue(
     // checking the rest.
     const candidates = players
       .map((x, k) => ({ ...x, k }))
-      .filter(({ p: x, k }) => x.slot !== "IR" && last[k] === ctx.lastDay);
+      .filter(({ k }) => k !== i && !onIR.has(k) && last[k] === ctx.lastDay);
     const allowed = keep?.size ? candidates.filter((x) => !keep.has(x.p.id)) : candidates;
     // Everyone protected: cut anyway, so the roster never grows (ADR-032).
     const pool = (allowed.length ? allowed : candidates).sort(

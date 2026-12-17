@@ -21,7 +21,7 @@ import { etDate, matchupPeriodOf, scoringPeriodForDate } from "./calendar";
 import { perGameProjection } from "./projection";
 import { factorOn } from "./context-factor";
 import { teamValue, weighted, type Holes, type ValueContext } from "./trade";
-import { projectTeamWeek, winProbability, type WeekInputs } from "./week";
+import { projectTeamWeek, winProbability, type RosterPlan, type WeekInputs } from "./week";
 
 export interface WaiverInputs {
   /** The roster from tomorrow on (ESPN's, including moves made after today's lock). */
@@ -30,6 +30,8 @@ export interface WaiverInputs {
   leaving?: RosterPlayer[];
   freeAgents: FreeAgent[];
   week: WeekInputs;
+  /** The roster's IR returns as the Matchup projects them (rosterPlan; none when omitted). */
+  weekPlan?: RosterPlan;
   myBanked: number;
   oppBanked: number;
   /** This week's projected remaining for both sides (week page numbers); null on a bye. */
@@ -214,7 +216,7 @@ export function waiverAnalysis(a: WaiverInputs): {
   const { candidates, availableFrom } = waiverCandidates(a);
 
   const current = [...a.roster, ...(a.leaving ?? [])];
-  const baseline = projectTeamWeek(current, week);
+  const baseline = projectTeamWeek(current, week, a.weekPlan);
   const baseStarts = [...baseline.startsByDay.values()].reduce((s, d) => s + d.size, 0);
   const baseWin =
     a.oppRemaining == null
@@ -347,6 +349,7 @@ export function waiverAnalysis(a: WaiverInputs): {
         dropCutFor: null,
         ilCuts: [],
         fit: null,
+        plan: null,
       };
     }
     // A delayed move counts from its day; otherwise the add plays once he can (a game of his
@@ -383,6 +386,8 @@ export function waiverAnalysis(a: WaiverInputs): {
       ilCuts: v.activations.flatMap((x) =>
         x.drop ? [{ back: x.player.name, drop: x.drop.name }] : [],
       ),
+      // The IR returns with this move: the week projection follows them (ADR-079).
+      plan: v.activations as RosterPlan | null,
       fit: {
         before: b.holes,
         after: v.holes,
@@ -413,13 +418,17 @@ export function waiverAnalysis(a: WaiverInputs): {
     // The dropped player plays until the move takes effect (a claim processes, or the day after
     // the lock or the tip it waits for); a free-agent move before the lock is immediate.
     const waits = wait || delayed(c);
-    const { laterScore, ...value } = seasonOf(c, d, first, waits);
+    const { laterScore, plan, ...value } = seasonOf(c, d, first, waits);
     const keep = waits && d.p;
     const roster = [...current.filter((p) => keep || p !== d.p), { ...c.player, slot: "BE" }];
     const availableUntil = new Map(week.availableUntil ?? []);
     if (keep) availableUntil.set(d.p!.id, first - 1);
     const from = wait ? new Map(availableFrom).set(c.player.id, first) : availableFrom;
-    const tw = projectTeamWeek(roster, { ...week, availableFrom: from, availableUntil });
+    const tw = projectTeamWeek(
+      roster,
+      { ...week, availableFrom: from, availableUntil },
+      plan ?? a.weekPlan,
+    );
     const deltaPts = tw.remaining - baseline.remaining;
     const starts = [...tw.startsByDay.values()].reduce((s, x) => s + x.size, 0);
     const o: StreamOption = {

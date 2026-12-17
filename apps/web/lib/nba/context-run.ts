@@ -198,19 +198,36 @@ export function storedContext(): Promise<ContextPayload | null> {
 /**
  * The shadow tests' candidates for the pregame log (MODEL_CARD, Dec 7 and Dec 10), with
  * statuses as the shipped context reads them; undefined without a stored context. `boost` is
- * tonight's context boost in FP; `playedBy` the scoring periods a player has played.
+ * tonight's context boost in FP. The Dec 10 candidates read each player's games from the
+ * recorded box scores before today (`games`: the schedule), not ESPN's roster entries, which
+ * don't carry his season's games (nothing was logged Dec 10-17).
  */
-export async function shadowFor(input: Parameters<typeof outUntilFor>[1]) {
-  const [shipped, shadow] = await Promise.all([storedContext(), storedShadow()]);
+export async function shadowFor(input: Parameters<typeof outUntilFor>[1] & { games: ProGame[] }) {
+  const [shipped, shadow, logs] = await Promise.all([
+    storedContext(),
+    storedShadow(),
+    recordedLogs(input.games, input.today).catch(() => null),
+  ]);
   if (!shipped) return undefined;
   const outShipped = outUntilFor(shipped, input);
   const outShadow = shadow ? outUntilFor(shadow, input) : () => null;
-  return (
-    p: RosterPlayer,
-    opponent: number,
-    boost: number,
-    playedBy: (player: number) => Set<number> | null,
-  ) => ({
+  const gamesOf = (id: number) =>
+    (logs?.get(id) ?? []).map((g) => ({
+      gameId: g.game,
+      scoringPeriodId: g.sp,
+      points: g.fp,
+      line: { MIN: g.min },
+    }));
+  const playedBy = (id: number) =>
+    logs?.has(id)
+      ? new Set(
+          logs
+            .get(id)!
+            .filter((g) => g.min > 0)
+            .map((g) => g.sp),
+        )
+      : null;
+  return (p: RosterPlayer, opponent: number, boost: number) => ({
     ...shadowCandidates(p, {
       shipped,
       outShipped,
@@ -219,7 +236,10 @@ export async function shadowFor(input: Parameters<typeof outUntilFor>[1]) {
       opponent,
       today: input.today,
     }),
-    ...benchCandidates(p, { shipped, outShipped, today: input.today, playedBy, boost }),
+    ...benchCandidates(
+      { ...p, games: gamesOf(p.id) },
+      { shipped, outShipped, today: input.today, playedBy, boost },
+    ),
   });
 }
 

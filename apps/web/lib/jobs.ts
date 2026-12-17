@@ -637,6 +637,7 @@ async function collectToday(snapshot: Snapshot, darko = false): Promise<Record<s
       officialOut: officialOut(date),
       players,
       today: sp,
+      games: data.games,
     }).catch(() => undefined),
   });
   const snap = darko ? await snapshotDarko(players) : {};

@@ -2108,6 +2108,16 @@ Jack (Dec 10) asked to explore every idea for absences. Each is read against the
 
 **Consequences:** a pass goes to Jack with the evidence; it ships only if he approves (Dec 10). A fail changes nothing.
 
+**Amendment (2026-12-17): nothing was logged Dec 10-17; fixed before any value existed.**
+
+- **What happened:** `benchCandidates` read each player's games from ESPN's roster entries. Those don't carry his season's games, so every candidate was null (0 of 8,873 pregame rows).
+- **Fix:** the candidates now read his games, and the teammate's played days for own history, from the recorded box scores before today. These are the same `game_participation` and `game_results` the shipped context reads.
+- **Nothing else changes:** settings, candidates, gate, looks and decision rule are as registered.
+- **Window:** it starts at the first pregame snapshot after this fix deploys.
+- **Check before deploying,** read-only on the stored context of Dec 17:
+  - 172 of 373 regulars get a bench value and 143 an own-history value (0 of 373 before);
+  - no outcome was computed.
+
 ## Pre-registration: test 5a — how long a ruled-out player stays out (2026-12-11, before any outcome)
 
 **Why (Jack, Dec 7 and Dec 11):** ESPN listed Porzingis "Expected return: Jan 2" after he stepped away from basketball, and the season simulation rated adding him the top move. Jack read the news and judged he won't be back this season. "You should be able to make this conclusion": the app should read the same signals, and only with evidence that it does better than ESPN's date. This extends the Nov 6 pre-registration (ESPN's dates plus a lag), which stays as registered and is reported alongside.

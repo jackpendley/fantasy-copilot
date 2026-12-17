@@ -63,13 +63,12 @@ export interface ProjectionContext {
   /**
    * The shadow tests (MODEL_CARD, Dec 7 and Dec 10): a player's candidates against `opponent`
    * (pro team id), logged beside the projection and used by nothing else. `boost` is tonight's
-   * context boost in FP; `playedBy` the scoring periods a player has played.
+   * context boost in FP.
    */
   shadow?: (
     p: RosterPlayer,
     opponent: number,
     boost: number,
-    playedBy: (player: number) => Set<number> | null,
   ) => {
     prior: RosterPlayer | null;
     returns: RosterPlayer | null;
@@ -221,13 +220,6 @@ async function storeProjections(
   const byPlayer = new Map<number, PropLine[]>();
   for (const l of lines) byPlayer.set(l.playerId, [...(byPlayer.get(l.playerId) ?? []), l]);
   const rows = [];
-  // Scoring periods each player has played (the Dec 10 shadow test's own-history candidate).
-  const playedBy = (id: number) => {
-    const games = ctx.players.get(id)?.games;
-    return games
-      ? new Set(games.filter((x) => (x.line.MIN ?? 0) > 0).map((x) => x.scoringPeriodId))
-      : null;
-  };
   for (const p of ctx.players.values()) {
     if (p.proTeamId !== g.homeProTeamId && p.proTeamId !== g.awayProTeamId) continue;
     const base = perGameProjection(p, ctx.sp).fppg;
@@ -248,8 +240,7 @@ async function storeProjections(
       env *
       matchup;
     const shadow =
-      ctx.shadow?.(p, home ? g.awayProTeamId : g.homeProTeamId, model - contextFree, playedBy) ??
-      null;
+      ctx.shadow?.(p, home ? g.awayProTeamId : g.homeProTeamId, model - contextFree) ?? null;
     rows.push({
       game_id: g.gameId,
       player_id: p.id,

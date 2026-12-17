@@ -162,7 +162,10 @@ export function parseInjuryReport(items: TextItem[]): OfficialInjuryReport | nul
   // Column starts from the header row ("Game Date  Game Time  Matchup  Team  Player Name ...").
   const header = lines.find((l) => /Matchup/.test(text(l)) && /Current/.test(text(l)));
   if (!header) return null;
-  const word = (w: string, nth = 0) => header.filter((i) => i.str === w)[nth]?.x;
+  // A header cell is one item per word ("Game", "Date"), or, in 2021-22's reports, one per cell
+  // ("Game Date"): match the cell's first word.
+  const word = (w: string, nth = 0) =>
+    header.filter((i) => i.str.trim().split(/\s+/)[0] === w)[nth]?.x;
   const starts = [
     word("Game"),
     word("Game", 1),
@@ -243,15 +246,18 @@ export async function pdfTextItems(data: Uint8Array): Promise<TextItem[]> {
   const pdf = await getDocumentProxy(data, { verbosity: 0 });
   const out: TextItem[] = [];
   for (let n = 1; n <= pdf.numPages; n++) {
-    const content = await (await pdf.getPage(n)).getTextContent();
+    const page = await pdf.getPage(n);
+    const content = await page.getTextContent();
+    // 2021-22's reports are rotated pages (rotate 90, text laid out sideways): read them upright,
+    // x across and y up as on an unrotated page. Unrotated pages keep their raw coordinates.
+    const view = page.rotate ? page.getViewport({ scale: 1 }) : null;
     for (const it of content.items)
-      if ("str" in it && it.str)
-        out.push({
-          str: it.str,
-          x: it.transform[4] as number,
-          y: it.transform[5] as number,
-          page: n,
-        });
+      if ("str" in it && it.str) {
+        const tx = it.transform[4] as number;
+        const ty = it.transform[5] as number;
+        const [vx, vy] = view ? view.convertToViewportPoint(tx, ty) : [tx, -ty];
+        out.push({ str: it.str, x: vx!, y: -vy!, page: n });
+      }
   }
   return out;
 }

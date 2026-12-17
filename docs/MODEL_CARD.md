@@ -2380,6 +2380,107 @@ Fit: 12,330 games, 1,563 returns. Test: 10,017 games, 1,297 returns (2018-19 to 
 - **ESPN's projection** isn't in these seasons. The 2026-27 comparison where `projection_snapshots` saved one is still to run (it needs the database).
 - **Harness:** `apps/web/scripts/backtest-return-level.ts`. `scripts/teammate-context.ts playerGames` gained an optional `minSo` (default 5, unchanged elsewhere) so that a return's first games count.
 
+## Explorations: the DARKO mix, where DARKO beats us, who doesn't play (2026-12-17, not tests)
+
+**Data:** production's pregame log, Oct 21 to Dec 16, read-only. Squared error is per-player means with 95% intervals; negative means the first-named is better.
+
+**A. The DARKO mix** (`scripts/explore-darko-mix.ts`): 6,174 games played with ours (`model_fppg`, before the mix) and DARKO's line captured before tip.
+
+- **Mean squared error by weight on DARKO:**
+
+  | Weight | 0     | 0.2   | 0.4   | 0.6   | 0.8   | 1     |
+  | ------ | ----- | ----- | ----- | ----- | ----- | ----- |
+  | MSE    | 154.9 | 153.5 | 153.1 | 153.6 | 155.0 | 157.4 |
+
+- **Mixing works:** on the second half of the days, 0.6 beats ours alone (−2.83 [−5.37, −0.29]) and DARKO alone (−3.40 [−5.64, −1.16]).
+- **Ours alone already edges DARKO alone** on pooled squared error (154.9 vs 157.4). The per-player mean differences are close to even.
+- **Why the shipped weight is 0.6:** the nightly test picks its weight by absolute error (registered Nov, before Jack chose squared error on Dec 10). By squared error the best weight is about 0.40 (0.38 on the first half).
+- **0.4 vs 0.6 can't be told apart yet:** the first-half weight on the second half, against 0.6, gives −0.07 [−1.07, 0.93].
+- **Adaptive weights** (best weight by situation; first-half weight judged on the second half against 0.6):
+  - **When ours and DARKO disagree by 25%+** (1,411 games): DARKO is much worse (+28.0 [7.1, 48.9]). Best weight 0.31; on the second half −5.94 [−12.81, 0.93]. This is the most promising rule.
+  - **DARKO above ours:** best weight 0.81, but its first-half weight (1.00) loses on the second half, +1.33 [0.11, 2.55]. **DARKO below ours:** 0.33 (−1.31 [−3.16, 0.53]).
+  - **A teammate out tonight** (context ≠ 1, 1,444 games): ours is better than DARKO, +3.62 [−2.31, 9.55]; best weight 0.36.
+  - **Games played so far** (under 10, 10–24) and **with or without Vegas props:** best weights 0.36–0.43; nothing separates.
+  - **Late news** (our number moved 5%+ between the morning and pregame snapshots): only 92 games, too few.
+- **Where DARKO beats us:** per player, on our top third of projections (21+ FP), −14.5 [−25.3, −3.6]. Pooled squared error there still slightly favors ours (212.6 vs 214.7), so DARKO's edge is in players with few such games. Ours is better where the two disagree most, and (not significantly) where a teammate is out.
+
+**B. Who doesn't play** (`scripts/explore-dnp-production.ts`): 8,873 pregame-logged players in finished games, with status flags recorded before the snapshot.
+
+| Status before the snapshot | n     | Played | Coach's DNP | Other DNP | Not listed |
+| -------------------------- | ----- | ------ | ----------- | --------- | ---------- |
+| Ruled out                  | 1,423 | 6.0%   | 2.3%        | 3.5%      | 88.1%      |
+| Questionable / day-to-day  | 378   | 64.0%  | 5.3%        | 4.0%      | 26.7%      |
+| No flag                    | 7,072 | 90.5%  | 6.9%        | 0.1%      | 2.5%       |
+
+- **Unflagged players who sit are almost all coach's decisions, by role:**
+  - under 10 minutes a game: 47% sit;
+  - 10–15: 20%;
+  - 15–20: 8%;
+  - 20–25: 3%;
+  - 25+: under 1%.
+- **His recent DNPs predict it.** With 0 DNPs in his last 10 dressed games, 1.7% sit; 1–2, 14%; 3–5, 40%; 6+, 53%.
+- **A teammate out doesn't change it:** under 20 minutes, 20.5% sit with a teammate out and 21.2% without. The extra minutes go to the players already in the rotation.
+- **Expected points with his DNP risk,** (1 − p) × ours with p = his DNPs ÷ (dressed games + k) over his last 10 dressed, against ours on unflagged players (sitting = 0):
+  - k 0: −2.21 [−4.15, −0.28];
+  - k 5: −2.40 [−3.73, −1.08];
+  - k 10: −2.05 [−3.06, −1.04];
+  - k 20: −1.51 [−2.20, −0.82].
+  - These are in-sample; k 5 is chosen here.
+- **Grading gap:** our accuracy numbers score games played only, so 674 unflagged players who sat (projected 9.4 FP on average) are never graded.
+
+## Pre-registration: test 6 — the DARKO weight by squared error, and less DARKO when they disagree (2026-12-17, before any outcome)
+
+**Why:** exploration A. The shipped 0.6 was chosen by absolute error. Squared error decides (Jack, Dec 10), and it points to about 0.4. Where ours and DARKO disagree by 25%+, ours is closer.
+
+**Data:**
+
+- **Rows:** pregame snapshots with ours (`model_fppg`), DARKO scored as the nightly check scores it (latest line captured before tip, within 2 days, league scoring), and the game played.
+- **Window:** games from 2026-12-18 (ET).
+
+**Baseline:** a fixed DARKO weight of 0.6, the mix as shipped, before the props blend.
+
+**Candidates** (frozen now, from Oct 21 to Dec 16):
+
+- **6A:** weight 0.40 on every game.
+- **6B:** weight 0.30 when |DARKO − ours| ≥ 25% of max(1, ours); 0.6 otherwise.
+
+**Rule:**
+
+- **Measure:** squared error, candidate − baseline, on affected games (6A: all; 6B: the 25%+ games), per-player means, normal interval at 97.5%.
+- **Looks:** after games on 2027-01-14 and after the regular season.
+- **Pass:** the whole interval below 0. Gate: 1,000 affected games. Each candidate is judged alone.
+- **Described:** absolute error; with the props blend applied after; late news (ours moved 5%+ since the morning snapshot) once it has 200+ games.
+
+**Consequences:** a pass goes to Jack with the evidence and ships only if he approves. A fail changes nothing, and the nightly test keeps choosing as registered.
+
+## Pre-registration: test 7 — expected points with the risk he doesn't play (2026-12-17, before any outcome)
+
+**Why:** exploration B. An unflagged bench player sits often, and his recent DNPs say how often. A projection that assumes he plays overstates what he's worth tonight.
+
+**Rows:**
+
+- pregame-logged players in finished games, from 2026-12-18 (ET);
+- no flag recorded before the snapshot (no ESPN or NBA.com Out, Inactive, Suspension or Day-to-day; no official Out, Questionable or Doubtful);
+- 3+ dressed games before this one.
+
+**Outcome:** his fantasy points, 0 if he didn't play (coach's DNP, other DNP, or not listed).
+
+**Baseline:** ours (`model_fppg`).
+
+**Candidate** (k 5 frozen from exploration B, in-sample, disclosed): (1 − p) × ours, with p = his DNPs in his last 10 dressed games ÷ (those games + 5).
+
+**Rule:**
+
+- **Affected:** p > 0.
+- **Measure:** squared error, per-player means, 97.5% interval.
+- **Looks:** the same two as test 6. Gate: 1,000 affected games.
+- **Pass:** the whole interval below 0.
+- **Described:** by minutes (under 15, 15–25, 25+); absolute error.
+
+**What it would change:** projections become expected points, including the chance he sits. That matters for streaming and bench choices; regulars barely move.
+
+**Consequences:** a pass goes to Jack with the evidence. If he approves, the card would show both numbers (if he plays, and expected).
+
 ## Draft-day projection accuracy (baseline for the projection-model work; method set 2026-11-06)
 
 **What:** our pre-draft FP/G projections (`apps/draft-nba/dist/rankings.csv`, uploaded in Settings, stored privately) against this season's actual FP/G. The comparison is shown live on Players → Draft.

@@ -1,119 +1,91 @@
-# Project status (2026-12-10)
+# Project status (2026-12-17)
 
 ## Where things stand
 
 **Live** at **https://fantasycopilot.vercel.app** (Vercel Hobby since Dec 10, audited after the switch: COMPUTE §16; Neon Launch, Free planned). Production runs main.
 
-**Production health (Dec 10, from Settings):**
+**Projection, as shipped:**
 
-- **Neon** since the Nov 30 period start: 0.38 GB and 15.4 CU-hours. A month at this rate is 1.2 GB and 48 CU-hours, inside the budget of 2 GB and 60 (docs/COMPUTE.md §10).
-- **Jobs:**
-  - every nightly step is ok on Dec 10;
-  - `pbp-players` is fixed (#223);
-  - `context` ran with the shadow fetch complete (518 players);
-  - `results` has nothing left to catch up.
-- **`official-report`:** one network failure in 30 days (Dec 5), and the source and parser are fine. #236 makes the row show the latest outcome; reads that worked never logged before.
+- **Ours:** minutes × rate, game environment, opponent defense by position, the context model (who's missing, ADR-069) and the return ramp (ADR-077, working from Dec 18; see below).
+- **The minutes trend** (Oct 20) has never applied in production; see "Found Dec 17".
+- **Shown and used:** 0.4 × ours + 0.6 × DARKO wherever DARKO projects the player (ADR-076, since Dec 10), then the Vegas props blend for games with props, which passes now (weight 0.7 on Dec 17).
 
-**Projection, as shipped:** minutes × rate, minutes trend, game environment, opponent defense by position, and the context model (who's missing, ADR-069, since Nov 20).
+**Production health (Dec 17):**
 
-- The app shows **our model alone**. The Vegas props blend hasn't passed (last check weight 0.7, did not pass). The Dec 7 status said it had shipped; it hadn't.
-- DARKO isn't wired in.
+- Every job ok.
+- Neon this period: 0.73 GB and 34.6 CU-hours (budget 2 GB / 60, COMPUTE §10).
 
-## This session (Nov 19 – Dec 10)
+**Database access from the dev machine (Dec 17):**
 
-| PR   | What                                                                                                                                               |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| #214 | The backfill finished the same evening (Nov 19).                                                                                                   |
-| #220 | Player card: each teammate out shows its source and ESPN's return date; "+0%" is kept; "Not counted: … and why"; the defense factor's sample size. |
-| #221 | Tests on 2019-25: last season's games (1) and opponents' absences (2). Neither shipped.                                                            |
-| #224 | Pre-registration: further tests on 2003-10 and a 2026-27 shadow test. Passing needs both absolute and squared error below 0.                       |
-| #225 | 2003-10: none of 1, 1R and 2 passes. All are downward shifts.                                                                                      |
-| #226 | The shadow test runs in production (migration 0036); the forward check is on the Model page.                                                       |
-| #227 | PROJECT_STATUS and the first interim read.                                                                                                         |
-| #236 | Official report health; Model page wording (approval rule, shadow line).                                                                           |
-| this | Exploration of who gains when a regular sits, by role (MODEL_CARD, Dec 10).                                                                        |
+- `fantasy-copilot-avail/apps/web/.env.local` holds `DATABASE_URL` (Jack pasted it from Neon; Vercel marks DB variables Sensitive, so `vercel env pull` gives "[SENSITIVE]").
+- Scripts must read inside `sql.begin("read only", …)`: Neon's pooler ignores the `default_transaction_read_only` startup option.
 
-## Moves fixes (Jack's session, Dec 7–10)
+## Found Dec 17: ESPN's roster entries don't carry a player's season games
 
-Jack saw add suggestions for players who won't play: Butler, Jalen Williams and Mark Williams (out for the season), Porzingis (stepped away; ESPN says Jan 2) and Pippen Jr. Plan: `~/.claude/plans/pasted-content-id-b5e2-i-m-considering-quiet-torvalds.md`.
+`RosterPlayer.games` holds at most the requested day. Three features read it and were silently broken:
 
-| PR   | What                                                                                                                                                                                                                          |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| #235 | **ADR-072:** the quick estimate's "rest of season" comes from the season value alone. Subtracting the week projection's points gave "drop Green, add anyone" about +48 phantom points whenever an IR return fell in the week. |
-| #238 | **ADR-073:** Never drop covers the cut an IR return makes (Moves had said "you'd drop Wilson"), on Jack's roster only.                                                                                                        |
-| #240 | **ADR-074:** Best Moves keeps an add only when the deep check backs a drop (≥ 80% title chance, or wins clearly up with title ≥ 50%). The rest fold into "Checked: no clear gain".                                            |
-| #243 | **ADR-075:** "Treat as out for the season" on a ruled-out player's card (migration 0038). Labeled "(your call)". ESPN's fields and the status log are untouched.                                                              |
+| Feature                | What production did                                                                                                                                                                                                           | Now                                                                                                                                                                                   |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Return ramp (ADR-077)  | Backwards. Every Out player got ×0.69 for his first games back (Kuzma, Pritchard, McBride, none missed). Real returns got nothing (Duren ×1.00 after 17 missed). Dec 11's "Duren shows ×0.69" was this bug: he was still Out. | **#269:** the nightly context stores games played from box scores (`ContextPayload.played`). No ramps until tonight's nightly stores it; then as tested. Checked on production cards. |
+| Shadow test 2 (#258)   | Logged nothing Dec 10–17.                                                                                                                                                                                                     | **#266:** reads recorded box scores; MODEL_CARD amendment (window starts Dec 17's pregame snapshot).                                                                                  |
+| Minutes trend (Oct 20) | Never applied: needs 8 games.                                                                                                                                                                                                 | **Left as it has run.** Out of sample on this season's 4,399 affected games it adds nothing (squared −0.07 [−0.98, 0.85]). Jack decides: turn it on or retire it.                     |
 
-**Checked on production (Dec 10):**
+## This session (Dec 10 – Dec 17)
 
-- Best Moves shows Nembhard and Gillespie, with Ighodaro folded (34%).
-- None of the five players above appears.
-- No card cuts a protected player.
-- Duren's estimate slid again, to Dec 16.
+| PR         | What                                                                                                                                                    |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #245       | **ADR-076:** DARKO in the projection shown and used (Jack approved Dec 10).                                                                             |
+| #247, #249 | Bench-minutes test. Passed 2019-25 (squared −1.67) and failed 1993-2003 (+0.01), so it doesn't ship. The era differs in rotations; this season decides. |
+| #252       | Explorations: blowouts, own history, stat overlap, historical DNPs.                                                                                     |
+| #258       | Shadow test 2: bench minutes, same group only, own history (migration 0042).                                                                            |
+| #266       | Shadow test 2 fix (see above).                                                                                                                          |
+| #268       | Explorations of the DARKO mix and of who doesn't play. Pre-registered tests 6 and 7 (below).                                                            |
+| #269       | Return ramp fix; minutes trend check (see above).                                                                                                       |
 
-## Speed work (Dec 10, docs/COMPUTE.md §16)
+**What the Dec 17 explorations found** (MODEL_CARD):
 
-Jack asked for the plan audit, a baseline and the improvements, merging the clear ones.
+- **DARKO weight:** by squared error the best is about 0.40. The shipped 0.6 was chosen by absolute error (the nightly test predates Jack's Dec 10 measure). Out of sample, 0.4 and 0.6 can't be told apart.
+- **Mixing helps:** the mix beats both sources alone, and ours alone already edges DARKO alone.
+- **Less DARKO when the two disagree by 25%+** is the most promising adaptive rule.
+- **Who doesn't play:** 9.5% of unflagged players sit, almost all coach's decisions, by role (47% under 10 minutes, under 1% at 25+). Recent DNPs predict it. A teammate out doesn't change it.
 
-| PR               | What                                                                                                                         |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| #231, #254       | Page-speed reports kept by the browser until stored (none lost), with their device (home-screen app, phone browser, desktop) |
-| #230             | Season value 2× faster, same numbers (Moves, trade search)                                                                   |
-| #246             | Bug: Moves' roster fit undercounted open days when an IR return forces a cut                                                 |
-| #232, #233, #234 | League, Matchup and player card reads run together                                                                           |
-| #237             | Chart library only where charts are                                                                                          |
-| #241             | Model page 20× faster cold; index for the nightly DARKO check                                                                |
+## Jack's decisions
 
-**Production (desktop, warm):** Moves 3.0 → ~1.9 s, Matchup 1.1 → ~0.4 s, Free agents 0.94 → 0.29 s, Model up to 1.9 → ~0.35 s.
-
-## Jack's decisions (Dec 10)
-
-- **Model changes:** a change, either way, can be made mid-season, but only after Jack approves it with the evidence in front of him. This replaces the Nov 17 "nothing pulled mid-season" rule.
-- **Main goal for absences:** model who gains by role and minutes, not one boost for every teammate. Confirm it with data and tests.
+- **Dec 10, model changes:** a change, either way, can be made mid-season, but only after Jack approves it with the evidence in front of him.
+- **Dec 10, absences:** model who gains by role and minutes, not one boost for every teammate. Confirm it with data and tests.
+- **Dec 10, measure:** squared error decides projection tests; absolute error is reported.
 
 ## Waiting on Jack
 
-- **Plans:** Vercel is on Hobby since Dec 10, but Pro's $20 for Dec 10 – Jan 9 was still charged (invoice JAZ1COAX-0004, paid Dec 11; COMPUTE §16). Jack asks Vercel Billing for a refund. Neon Launch → Free a few days later, outside game time.
-- **Phone data:** use the home-screen app as usual; Settings → Performance now shows its page speed apart.
-
-0. **Injury tests:** all done (see Next tasks 0). Porzingis is marked out for the season as Jack's call (set Dec 11 on his card, at Jack's request). It ends when ESPN lists him able to play.
-1. **DARKO in the blend:**
-   - Its test still passes: weight 0.6, 9.42 vs 9.55 on 2,545 games.
-   - Wiring it in means the shown and used projection becomes 0.4 × ours + 0.6 × DARKO wherever DARKO projects the player.
-2. **The error measure for the next absence test:**
-   - squared error (the mean, which is what lineup and trade decisions add up);
-   - absolute error (the median, what we've used);
-   - or both.
-   - The Dec 10 exploration shows the bench-minutes term helps the first and slightly hurts the second.
+1. **Minutes trend:** turn it on, or retire it? It has never applied and shows no gain this season. Recommendation: retire it, which matches production.
+2. **DARKO weight:** keep 0.6 until test 6 decides (recommended), or switch the nightly choice to squared error now (about 0.4).
+3. **Plans:** Vercel Pro's $20 for Dec 10 – Jan 9 was charged after the switch to Hobby (invoice JAZ1COAX-0004); Jack asks Vercel Billing for a refund. Neon Launch → Free a few days later, outside game time.
 
 ## Next tasks
 
-- **Speed (after a week of device data):** compare the home-screen app's LCP and INP with Speed Insights; then shrink the largest pages' HTML (Moves 342 KB, Trends 266 KB, Free agents 197 KB), the main cost left on a phone. A small one: the player page repaints its injury note after it becomes interactive (it was so before Dec 10 too).
-
-0. **Injury inputs: done Dec 11.** Each was pre-registered (#248, #256) and evaluated once; results are in MODEL_CARD.
-   - **5b passed and shipped (ADR-077, #261):** a player's first 10 games after missing 15+ are projected at 0.689 (games 1–2), 0.909 (3–5) and 0.976 (6–10), through `factorOn`. Live: Duren's card shows ×0.69.
-     - **Open question:** the DARKO share of the blend (ADR-076) isn't ramped. Not tested; leave unless a test says otherwise.
-   - **5a:**
-     - Part H passed: the official reason adds information beyond games missed.
-     - Part L failed: ESPN's return dates beat the historical model on 2026-27 (run 1 was invalid, from a harness bug; run 2 decides). `absenceOf` is unchanged.
-     - Part L runs in production via `GET /api/model/absence-length`, because the dev machine has no `DATABASE_URL`.
-   - **5c failed:** the app doesn't conclude "out for the season" by itself. Personal absences were too few and too variable (2025-26's ran much longer than 2023-25's).
-     - Season-out calls were 91% precise, but nearly all were major injuries.
-     - Jack's call (ADR-075) remains.
-   - **Possible next:** fetch 2021-22 and 2022-23 official reports to size the personal group, then a new pre-registration.
-   - **Not run:** 5b's comparison with ESPN's preseason projection (`projection_snapshots`). It could run through the same production-endpoint route.
-
-1. **After Jack decides the measure:** pre-register the bench-minutes test (the context model + room-scaled minutes), with β, S and cap frozen from the exploration seasons.
-   - Data: 1993-2003 box-score seasons, which no context test has evaluated, then a 2026-27 shadow.
-2. **Shadow test:** the first scored game with `prior_fppg` sets its start date (the Model page shows it). Record it in MODEL_CARD.
-3. **Jan 15, 2027:**
-   - Judge the context model's forward check.
-   - Shadow look 1. Build its script before then, with counts checked first.
-4. **After Apr 20, 2027:** shadow look 2; teammate returns test 3 part 2; test 4's forward check.
-5. **Still open:**
+0. **Dec 18 morning:** confirm the nightly stored `played` (the context step), that Duren's card shows his ramp, and that the Dec 17 pregame snapshot logged `bench_fppg` / `own_fppg`.
+1. **Jan 15, 2027 (after games on Jan 14):**
+   - the context model's forward check;
+   - shadow test 1, look 1;
+   - shadow test 2, look 1;
+   - tests 6 and 7, look 1.
+   - Build their scripts before then, with counts checked first.
+2. **After Apr 20, 2027:**
+   - second looks;
+   - teammate returns test 3 part 2;
+   - test 4's forward check.
+3. **Toward our own model competitive with DARKO** (Jack's long-term goal):
+   - **Where DARKO beats us:** our higher projections.
+   - **Idea:** a recency-weighted rate and a minutes projection (DNP risk, absences, rotation) from the recorded box scores, tested on the historical seasons first.
+4. **Grading gap:** the accuracy numbers grade games played only; players who sit are never graded. Test 7 covers part of it.
+5. **Injury inputs (another session):**
+   - 5b shipped (ADR-077), working from Dec 18;
+   - 5a Part L and 5c failed.
+   - Possible next: 2021-23 official reports for the personal group.
+6. **Speed:** after a week of device data, compare the home-screen app with Speed Insights. Then shrink the largest pages' HTML (Moves 342 KB, Trends 266 KB, Free agents 197 KB).
+7. **Still open:**
    - PR 7 (the worker writes Neon directly);
    - draft accuracy;
-   - the return-date test;
    - win-probability recalibration after week 13;
    - props coverage for free agents.
 
@@ -122,7 +94,7 @@ Jack asked for the plan audit, a baseline and the improvements, merging the clea
 - **Nov 16:** the ± on Moves is simulation noise only (ADR-063).
 - **Nov 10:** the Moves card's weekly win chance assumes both teams set their best lineup daily.
 - **Scheduling** stays on cron-job.org.
-- **Other sessions** work in their own worktrees. `tiered-jobs` holds a WIP migration `0034_sim_jobs_tiers.sql`, which must be renumbered past 0036 before it merges.
+- **Other sessions** work in their own worktrees. `tiered-jobs` holds a WIP migration `0034_sim_jobs_tiers.sql`, which must be renumbered past 0042 before it merges.
 
 ## Renewals
 

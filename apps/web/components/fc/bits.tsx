@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AlertTriangle, ChevronLeft, ChevronRight, Info, ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { InfoTitle } from "@/components/fc/info-note";
 
 /** Lineup slot label. `to` shows a recommended move (from → to). */
 export function SlotChip({ slot, to }: { slot: string; to?: string }) {
@@ -178,10 +179,20 @@ export function Callout({
 export function SectionTitle({
   children,
   aside,
+  info,
 }: {
   children: React.ReactNode;
   aside?: React.ReactNode;
+  /** How the section is worked out: behind an ⓘ after the title, closed by default. */
+  info?: React.ReactNode;
 }) {
+  if (info) {
+    return (
+      <InfoTitle aside={aside} info={info}>
+        {children}
+      </InfoTitle>
+    );
+  }
   return (
     <div className="flex items-baseline justify-between px-1 pt-2">
       <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">

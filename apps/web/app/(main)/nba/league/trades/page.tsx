@@ -506,10 +506,7 @@ export default async function TradesPage({
       >
         <ChevronLeft className="size-4" /> League
       </Link>
-      <PageHeader
-        title="Trades"
-        subtitle="Your gain in starting-lineup points; their side judged by market value"
-      />
+      <PageHeader title="Trades" />
 
       <section className="space-y-1.5">
         <SectionTitle>Trade with</SectionTitle>
@@ -590,7 +587,9 @@ export default async function TradesPage({
       )}
 
       <section className="space-y-1.5">
-        <SectionTitle aside="Up to 3-for-3, ranked by your gain">Trade targets</SectionTitle>
+        <SectionTitle info="Up to 3-for-3, ranked by your gain in starting-lineup points; their side is judged by market value.">
+          Trade targets
+        </SectionTitle>
         <ProtectedPlayers
           field="noTrade"
           players={me.roster.map(({ id, name, positions }) => ({ id, name, positions }))}

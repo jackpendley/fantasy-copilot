@@ -407,6 +407,7 @@ async function Targets({
             <Link
               key={s}
               prefetch={false}
+              scroll={false}
               href={s === "All" ? "/nba/league/trades" : `/nba/league/trades?size=${s}`}
               className={cn(
                 "rounded-lg border px-2.5 py-1 text-xs font-medium",
@@ -506,10 +507,7 @@ export default async function TradesPage({
       >
         <ChevronLeft className="size-4" /> League
       </Link>
-      <PageHeader
-        title="Trades"
-        subtitle="Your gain in starting-lineup points; their side judged by market value"
-      />
+      <PageHeader title="Trades" />
 
       <section className="space-y-1.5">
         <SectionTitle>Trade with</SectionTitle>
@@ -518,6 +516,7 @@ export default async function TradesPage({
             <Link
               key={t.id}
               prefetch={false}
+              scroll={false}
               href={`/nba/league/trades?team=${t.id}`}
               className={cn(
                 "rounded-lg border px-2.5 py-1 text-xs font-medium break-words",
@@ -590,7 +589,9 @@ export default async function TradesPage({
       )}
 
       <section className="space-y-1.5">
-        <SectionTitle aside="Up to 3-for-3, ranked by your gain">Trade targets</SectionTitle>
+        <SectionTitle info="Up to 3-for-3, ranked by your gain in starting-lineup points; their side is judged by market value.">
+          Trade targets
+        </SectionTitle>
         <ProtectedPlayers
           field="noTrade"
           players={me.roster.map(({ id, name, positions }) => ({ id, name, positions }))}

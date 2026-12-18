@@ -497,13 +497,12 @@ export default async function MovesPage({
           {/* This week only: the adds that raise this week's win chance the most. */}
           {streams.length > 0 && (
             <section className="space-y-1.5 pt-2">
-              <SectionTitle aside="This week only: ranked by your win chance this week">
+              <SectionTitle
+                aside="Ranked by your win chance"
+                info="Adds that help most in this week's matchup. Some cost rest-of-season value later: each card shows the season simulation."
+              >
                 Best streams this week
               </SectionTitle>
-              <p className="px-1 text-xs text-muted-foreground">
-                Adds that help most in this week&apos;s matchup. Some cost rest-of-season value
-                later: each card shows the season simulation.
-              </p>
               <div className="divide-y overflow-hidden rounded-xl border bg-card">
                 {streams.map(streamCard)}
               </div>

@@ -82,6 +82,11 @@ async function safeInjuries(): Promise<{
   }
 }
 
+/** ESPN's injury feed with Jack's calls (empty when the feed is down). */
+export async function loadInjuries() {
+  return (await safeInjuries()).list;
+}
+
 const LEAGUE_VIEWS = ["mSettings", "mRoster", "mTeam", "mMatchupScore"];
 
 /**

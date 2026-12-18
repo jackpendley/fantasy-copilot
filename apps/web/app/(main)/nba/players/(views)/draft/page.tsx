@@ -4,28 +4,22 @@
 
 import Link from "next/link";
 import { Callout, SectionTitle } from "@/components/fc/bits";
+import { InfoNote } from "@/components/fc/info-note";
+import {
+  DRAFT_FILTERS,
+  DRAFT_SORTS,
+  DraftTable,
+  type DraftFilter,
+  type DraftSort,
+  type DraftTableRow,
+} from "@/components/fc/draft-table";
 import { PlayerCardButton } from "@/components/fc/player-card";
 import { ErrorNotice, SetupNotice } from "@/components/setup-notice";
 import { SetupError } from "@/lib/env";
 import { fmtDayTime, fmtPts } from "@/lib/format";
 import { MIN_GAMES_JUDGED } from "@/lib/nba/draft-review";
-import { loadDraftReview, type DraftRow } from "@/lib/nba/draft-view";
+import { loadDraftReview } from "@/lib/nba/draft-view";
 import { cn } from "@/lib/utils";
-
-const SORTS = {
-  ours: { label: "Our rank", key: (r: DraftRow) => r.ours?.rank ?? Infinity, asc: true },
-  pick: { label: "ESPN pick", key: (r: DraftRow) => r.pick?.overall ?? Infinity, asc: true },
-  actual: { label: "FP/G", key: (r: DraftRow) => r.actual ?? -Infinity, asc: false },
-  diff: {
-    label: "Vs projection",
-    key: (r: DraftRow) => (r.actual != null && r.ours ? r.actual - r.ours.fppg : -Infinity),
-    asc: false,
-  },
-  redraft: { label: "Redraft", key: (r: DraftRow) => r.redraftRank, asc: true },
-} as const;
-type Sort = keyof typeof SORTS;
-const FILTERS = { top: "Top 150", mine: "Your picks", all: "All" } as const;
-type Filter = keyof typeof FILTERS;
 
 const signed = (n: number) => `${n >= 0 ? "+" : ""}${fmtPts(n)}`;
 
@@ -35,8 +29,12 @@ export default async function DraftPage({
   searchParams: Promise<{ sort?: string; show?: string }>;
 }) {
   const params = await searchParams;
-  const sort: Sort = params.sort && params.sort in SORTS ? (params.sort as Sort) : "ours";
-  const show: Filter = params.show && params.show in FILTERS ? (params.show as Filter) : "top";
+  const sort = (DRAFT_SORTS as string[]).includes(params.sort ?? "")
+    ? (params.sort as DraftSort)
+    : "ours";
+  const show = (DRAFT_FILTERS as string[]).includes(params.show ?? "")
+    ? (params.show as DraftFilter)
+    : "top";
   let v;
   try {
     v = await loadDraftReview();
@@ -45,17 +43,22 @@ export default async function DraftPage({
     return <ErrorNotice title="Couldn't load the draft" message={(e as Error).message} />;
   }
   const name = (id: number) => v.players.get(id)?.player.name ?? `#${id}`;
-  const href = (s: Sort, f: Filter) => `/nba/players/draft?sort=${s}&show=${f}`;
-  const s = SORTS[sort];
-  const rows = v.rows
-    .filter((r) =>
-      show === "mine"
-        ? r.pick?.teamId === v.me
-        : show === "top"
-          ? (r.ours?.rank ?? Infinity) <= 150 || (r.pick?.overall ?? Infinity) <= 150
-          : true,
-    )
-    .sort((a, b) => (s.asc ? s.key(a) - s.key(b) : s.key(b) - s.key(a)));
+  // Every row once (the table filters and sorts in the browser), with only what it shows.
+  const rows: DraftTableRow[] = v.rows.map((r) => ({
+    id: r.entry.player.id,
+    name: r.entry.player.name,
+    positions: r.entry.player.positions,
+    pickedBy: r.pickedBy,
+    mine: r.pick?.teamId === v.me,
+    oursRank: r.ours?.rank ?? null,
+    oursFppg: r.ours?.fppg ?? null,
+    pick: r.pick?.overall ?? null,
+    actual: r.actual,
+    games: r.games,
+    now: r.now,
+    fppgRank: r.fppgRank,
+    redraftRank: r.redraftRank,
+  }));
   const a = v.accuracy;
 
   return (
@@ -133,7 +136,20 @@ export default async function DraftPage({
       )}
 
       <section className="space-y-1.5">
-        <SectionTitle aside="Full-season value: points so far as a starter, plus the rest">
+        <SectionTitle
+          info={
+            <>
+              Full-season value: points so far as a starter, plus the rest. Every other team&apos;s
+              picks stay as they were. At each of your picks it takes the available player who adds
+              the most to the team built so far: points so far (counted at the share of games
+              he&apos;d start for you) plus his projected starting points for the rest of the
+              season, playoff weeks weighted, positions and roster slots included. A player it takes
+              before another team did leaves that team&apos;s pick empty. A player you drafted is
+              available after your real pick only while ESPN&apos;s average draft position (else its
+              preseason rank) had him going later.
+            </>
+          }
+        >
           Your draft in hindsight
         </SectionTitle>
         {v.hindsight ? (
@@ -216,123 +232,26 @@ export default async function DraftPage({
             Working out the hindsight draft (a minute or so after this visit). Refresh to see it.
           </Callout>
         )}
-        <p className="px-1 text-xs text-muted-foreground">
-          Every other team&apos;s picks stay as they were. At each of your picks it takes the
-          available player who adds the most to the team built so far: points so far (counted at the
-          share of games he&apos;d start for you) plus his projected starting points for the rest of
-          the season, playoff weeks weighted, positions and roster slots included. A player it takes
-          before another team did leaves that team&apos;s pick empty.
-          {v.hindsight && !v.hindsightFresh && " From yesterday; today's is being worked out."}
-        </p>
+        {v.hindsight && !v.hindsightFresh && (
+          <p className="px-1 text-xs text-muted-foreground">
+            From yesterday; today&apos;s is being worked out.
+          </p>
+        )}
       </section>
 
       <section className="space-y-1.5">
-        <SectionTitle aside={`${rows.length} players`}>Rankings vs the season</SectionTitle>
-        <div className="flex flex-wrap gap-1.5">
-          {(Object.keys(FILTERS) as Filter[]).map((f) => (
-            <Link
-              key={f}
-              href={href(sort, f)}
-              className={cn(
-                "rounded-lg border px-2.5 py-1 text-xs font-medium",
-                f === show
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "bg-card text-muted-foreground",
-              )}
-            >
-              {FILTERS[f]}
-            </Link>
-          ))}
-        </div>
-        <div className="overflow-x-auto rounded-xl border bg-card">
-          <table className="w-full min-w-[640px] text-sm">
-            <thead className="text-xs text-muted-foreground">
-              <tr className="border-b">
-                <th className="px-3 py-2 text-left font-medium">Player</th>
-                {(
-                  [
-                    ["ours", "Ours"],
-                    ["pick", "Pick"],
-                    [null, "Proj"],
-                    ["actual", "FP/G"],
-                    ["diff", "+/−"],
-                    [null, "Now"],
-                    [null, "FP/G rk"],
-                    ["redraft", "Redraft"],
-                  ] as const
-                ).map(([k, label]) => (
-                  <th key={label} className="px-2 py-2 text-right font-medium">
-                    {k ? (
-                      <Link
-                        href={href(k, show)}
-                        className={cn(k === sort && "text-foreground underline")}
-                      >
-                        {label}
-                      </Link>
-                    ) : (
-                      label
-                    )}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {rows.map((r) => {
-                const diff = r.actual != null && r.ours ? r.actual - r.ours.fppg : null;
-                return (
-                  <tr key={r.entry.player.id}>
-                    <td className="px-3 py-1.5">
-                      <PlayerCardButton
-                        id={r.entry.player.id}
-                        className="text-left hover:underline"
-                      >
-                        <span className="font-medium">{r.entry.player.name}</span>
-                        <span className="block text-[11px] text-muted-foreground">
-                          {r.entry.player.positions.join("/")}
-                          {r.pickedBy &&
-                            ` · drafted by ${r.pick?.teamId === v.me ? "you" : r.pickedBy}`}
-                        </span>
-                      </PlayerCardButton>
-                    </td>
-                    <td className="px-2 py-1.5 text-right tabular-nums">{r.ours?.rank ?? "—"}</td>
-                    <td className="px-2 py-1.5 text-right tabular-nums">
-                      {r.pick?.overall ?? "—"}
-                    </td>
-                    <td className="px-2 py-1.5 text-right text-muted-foreground tabular-nums">
-                      {r.ours ? fmtPts(r.ours.fppg) : "—"}
-                    </td>
-                    <td className="px-2 py-1.5 text-right font-semibold tabular-nums">
-                      {r.actual != null && r.games > 0 ? fmtPts(r.actual) : "—"}
-                      <span className="block text-[10px] font-normal text-muted-foreground">
-                        {r.games} g
-                      </span>
-                    </td>
-                    <td
-                      className={cn(
-                        "px-2 py-1.5 text-right tabular-nums",
-                        diff == null || r.games < MIN_GAMES_JUDGED
-                          ? "text-muted-foreground"
-                          : diff > 0
-                            ? "text-success"
-                            : "text-danger",
-                      )}
-                    >
-                      {diff != null && r.games > 0 ? signed(diff) : "—"}
-                    </td>
-                    <td className="px-2 py-1.5 text-right tabular-nums">{fmtPts(r.now)}</td>
-                    <td className="px-2 py-1.5 text-right tabular-nums">{r.fppgRank ?? "—"}</td>
-                    <td className="px-2 py-1.5 text-right tabular-nums">{r.redraftRank}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <p className="px-1 text-xs text-muted-foreground">
+        <SectionTitle>Rankings vs the season</SectionTitle>
+        <DraftTable
+          rows={rows}
+          initialShow={show}
+          initialSort={sort}
+          minGamesJudged={MIN_GAMES_JUDGED}
+        />
+        <InfoNote label="About these columns">
           Ours: our pre-draft rank and projected FP/G. Pick: where ESPN&apos;s draft took him. Now:
           today&apos;s projection. FP/G rk: this season (5+ games). Redraft: by projected points for
           the rest of the season, if the league drafted today.
-        </p>
+        </InfoNote>
       </section>
     </>
   );

@@ -4,7 +4,7 @@
 // because playoff weeks decide the title. Whether the partner would accept is a separate
 // question, answered with market value (lib/nba/market.ts). Uneven trades (2-for-1 etc.)
 // make both sides balance their rosters: drop the players their lineup misses least, or add
-// the best free agents. An incoming player who's ruled out goes to an open IL slot instead of
+// the best free agents who can play (no long absences, ADR-078). An incoming player who's ruled out goes to an open IL slot instead of
 // costing a roster spot. The season simulator then checks the deal Jack picks.
 
 import type { ProGame, RosterPlayer } from "@fantasy-copilot/espn";
@@ -21,6 +21,7 @@ import { acceptance, marketValue, type Acceptance, type MarketContext } from "./
 import { perGameProjection } from "./projection";
 import { afterReturn } from "./teammate-return";
 import { factorOn } from "./context-factor";
+import { RETURN_GAP } from "./return-ramp";
 
 export interface ValueContext {
   /** proTeamId -> days with a game, from `fromDay` to `lastDay`. */
@@ -39,6 +40,8 @@ export interface ValueContext {
   outUntil: Map<number, number>;
   /** Also total the points up to and including this day apart (`TeamValue.early`). */
   untilDay?: number;
+  /** Per pro team id: its games before `fromDay` (a plain record: the context goes to the worker as JSON). */
+  teamGamesBefore?: Record<number, number>;
 }
 
 export function valueContext(
@@ -51,7 +54,11 @@ export function valueContext(
   injured: Map<number, { outUntil: number }> = new Map(),
 ): ValueContext {
   const gameDays = new Map<number, Set<number>>();
+  const teamGamesBefore: Record<number, number> = {};
   for (const g of games) {
+    if (g.scoringPeriodId >= 1 && g.scoringPeriodId < fromDay)
+      for (const t of [g.homeProTeamId, g.awayProTeamId])
+        teamGamesBefore[t] = (teamGamesBefore[t] ?? 0) + 1;
     if (g.scoringPeriodId < fromDay || g.scoringPeriodId > lastDay) continue;
     for (const t of [g.homeProTeamId, g.awayProTeamId]) {
       if (!gameDays.has(t)) gameDays.set(t, new Set());
@@ -72,6 +79,7 @@ export function valueContext(
     rosterLimit,
     irSlots: slotCounts.IR ?? 0,
     outUntil: new Map([...injured].map(([id, a]) => [id, a.outUntil])),
+    teamGamesBefore,
   };
 }
 
@@ -132,16 +140,21 @@ export interface Activation {
   player: RosterPlayer;
   /** First day he plays again. */
   day: number;
-  /** Cut to make room (null when there was an open spot). */
+  /** Cut to make room (null when there was an open spot or a player moved to IR instead). */
   drop: RosterPlayer | null;
+  /** Moved into the IR slot he frees: a teammate still ruled out past that day (ADR-079). */
+  toIR?: RosterPlayer | null;
 }
 
 /**
  * Projected starting-lineup points for the rest of the season. Injured players count from
  * their estimated return (`ctx.outUntil`). A player returning from the IR slot needs an
- * active spot: when the roster is full, the team drops whoever it would miss least, i.e. the
- * fewest lineup points lost from that day on (the same rule for every team), never one in
- * `keep` (Jack's Never drop list; ADR-060) unless no one else can go.
+ * active spot. When the roster is full:
+ * - a teammate still ruled out past that day (and allowed on IR) takes the IR slot he frees,
+ *   the one out longest first; his own return is then handled the same way (ADR-079);
+ * - otherwise the team drops whoever it would miss least, i.e. the fewest lineup points lost
+ *   from that day on (the same rule for every team), never one in `keep` (Jack's Never drop
+ *   list; ADR-060) unless no one else can go.
  */
 export function teamValue(
   roster: RosterPlayer[],
@@ -220,14 +233,31 @@ export function teamValue(
 
   const activations: Activation[] = [];
   let active = roster.filter((p) => p.slot !== "IR").length;
-  const returning = players
-    .map((x, i) => ({ ...x, i }))
-    .filter(({ p, i }) => p.slot === "IR" && first[i]! <= ctx.lastDay)
-    .sort((a, b) => first[a.i]! - first[b.i]!);
-  for (const { p, i } of returning) {
+  // Who's on the IR slot now; a teammate moved there joins (and comes back in his turn).
+  const onIR = new Set(players.flatMap(({ p }, i) => (p.slot === "IR" ? [i] : [])));
+  const returning = [...onIR].filter((i) => first[i]! <= ctx.lastDay);
+  while (returning.length) {
+    returning.sort((a, b) => first[a]! - first[b]!);
+    const i = returning.shift()!;
+    const p = players[i]!.p;
     const day = first[i]!;
+    onIR.delete(i);
     if (++active <= ctx.rosterLimit) {
       activations.push({ player: p, day, drop: null });
+      continue;
+    }
+    // A teammate still ruled out past his return takes the IR slot he frees: no one is cut
+    // (a swap never costs more than a cut; it only puts it off). The one out longest goes.
+    const swap = players
+      .map((x, k) => ({ ...x, k }))
+      .filter(({ k }) => k !== i && !onIR.has(k) && last[k] === ctx.lastDay && first[k]! > day)
+      .filter(({ p: x }) => irEligible(x.injuryStatus))
+      .sort((a, b) => first[b.k]! - first[a.k]! || a.v - b.v)[0];
+    if (swap) {
+      onIR.add(swap.k);
+      active--;
+      if (first[swap.k]! <= ctx.lastDay) returning.push(swap.k);
+      activations.push({ player: p, day, drop: null, toIR: swap.p });
       continue;
     }
     // What losing each player would cost the lineup from his return on (the next-best player
@@ -255,7 +285,7 @@ export function teamValue(
     // checking the rest.
     const candidates = players
       .map((x, k) => ({ ...x, k }))
-      .filter(({ p: x, k }) => x.slot !== "IR" && last[k] === ctx.lastDay);
+      .filter(({ k }) => k !== i && !onIR.has(k) && last[k] === ctx.lastDay);
     const allowed = keep?.size ? candidates.filter((x) => !keep.has(x.p.id)) : candidates;
     // Everyone protected: cut anyway, so the roster never grows (ADR-032).
     const pool = (allowed.length ? allowed : candidates).sort(
@@ -316,12 +346,46 @@ export function teamValue(
   return { regular, playoffs, early, activations, usage, holes };
 }
 
-/** Raw rest-of-season points (no lineup limits): how most managers size up a deal. */
+/** His team's games he can play from `ctx.fromDay` on: from his estimated return if he's out. */
+function gamesAvailable(p: RosterPlayer, ctx: ValueContext): number {
+  const days = ctx.gameDays.get(p.proTeamId);
+  if (!days) return 0;
+  const back = ctx.outUntil.get(p.id);
+  if (back == null || back <= ctx.fromDay) return days.size;
+  let n = 0;
+  for (const d of days) if (d >= back) n++;
+  return n;
+}
+
+/**
+ * Raw rest-of-season points (no lineup limits): how most managers size up a deal. Only the games
+ * he can play count: a ruled-out player's from his estimated return (ADR-078), none if he's out
+ * for the season.
+ */
 export function rawValue(players: RosterPlayer[], ctx: ValueContext): number {
-  return players.reduce(
-    (a, p) => a + perGameValue(p) * (ctx.gameDays.get(p.proTeamId)?.size ?? 0),
-    0,
-  );
+  return players.reduce((a, p) => a + perGameValue(p) * gamesAvailable(p, ctx), 0);
+}
+
+/** The longest a ruled-out free agent can still be away and fill an open roster spot (days). */
+export const FILL_IN_MAX_OUT_DAYS = 14;
+
+/**
+ * Can this free agent fill an open roster spot after a trade (ADR-078)? Anyone not ruled out
+ * can (day-to-day included). A ruled-out one only for a short absence:
+ * - back within FILL_IN_MAX_OUT_DAYS, by ESPN's estimate (a week when it gives none);
+ * - not out for the season (ESPN's date or Jack's call);
+ * - not in a long absence: 15+ of his team's games in a row (his return ramp, ADR-077), or no
+ *   games this season while his team has played 15+ (before the played days are stored).
+ * The eligible are then ranked by the games they can play, so an elite player out two days still
+ * comes ahead of a healthy weaker one.
+ */
+export function fillInEligible(p: RosterPlayer, ctx: ValueContext): boolean {
+  const back = ctx.outUntil.get(p.id);
+  if (back == null || back <= ctx.fromDay) return true;
+  if (back > ctx.lastDay || back - ctx.fromDay > FILL_IN_MAX_OUT_DAYS) return false;
+  if (p.returnRamp?.length) return false;
+  const played = p.season?.stats.GP ?? 0;
+  return !(played === 0 && (ctx.teamGamesBefore?.[p.proTeamId] ?? 0) >= RETURN_GAP);
 }
 
 export interface TradeSide {
@@ -380,7 +444,8 @@ export function marginalValues(
  *   roster after the trade (one lineup valuation per candidate); a map (marginalValues of
  *   the roster before the trade) is the fast approximation used while searching; without
  *   either, raw rest-of-season points. Never a player just received, never one on IR.
- * - Under it: add the best free agents not yet `taken` (by the other side of the deal).
+ * - Under it: add the best free agents not yet `taken` (by the other side of the deal), among
+ *   those who can fill a spot (`fillInEligible`: no long or season-long absences).
  */
 export function applyTrade(
   roster: RosterPlayer[],
@@ -436,7 +501,7 @@ export function applyTrade(
     next = next.filter((p) => p.id !== worst.id);
   }
   const best = freeAgents
-    .filter((f) => !taken.has(f.id) && !next.some((p) => p.id === f.id))
+    .filter((f) => !taken.has(f.id) && !next.some((p) => p.id === f.id) && fillInEligible(f, ctx))
     .sort((a, b) => rawValue([b], ctx) - rawValue([a], ctx));
   while (active().length < ctx.rosterLimit && best.length) {
     const fa = best.shift()!;
@@ -626,7 +691,9 @@ export function findTradeTargets(
   // fill[k] = what the best k free agents add to his lineup.
   const fill = [0];
   {
-    const best = [...freeAgents].sort((a, b) => rawValue([b], ctx) - rawValue([a], ctx));
+    const best = freeAgents
+      .filter((f) => fillInEligible(f, ctx))
+      .sort((a, b) => rawValue([b], ctx) - rawValue([a], ctx));
     let roster = me.roster;
     for (let k = 1; k < maxSize; k++) {
       const fa = best[k - 1];

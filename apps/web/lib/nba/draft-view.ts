@@ -33,7 +33,8 @@ import { rawValue, valueContext } from "./trade";
 import type { PoolPlayer } from "./trends";
 import { MIN_GAMES_NOW, ratesOf } from "./vs-last-season";
 
-const HINDSIGHT_KEY = "draft-hindsight";
+// "-2": since the market-aware availability (Dec 17), so the old replay isn't shown.
+const HINDSIGHT_KEY = "draft-hindsight-2";
 
 /** Replace the stored rankings with an upload; the names that matched no ESPN player. */
 export async function importRankings(csv: string) {

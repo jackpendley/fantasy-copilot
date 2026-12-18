@@ -10,7 +10,8 @@ import {
 } from "@fantasy-copilot/espn";
 import { espnConfig } from "@/lib/env";
 import { LAST_SCORING_PERIOD } from "./calendar";
-import { nbaSchedule } from "./data";
+import { absences } from "./availability";
+import { loadInjuries, nbaSchedule } from "./data";
 import { rawValue, valueContext } from "./trade";
 
 export interface MovedPlayer {
@@ -62,16 +63,25 @@ export async function leagueMovesBetween(
   if (!moves.length) return [];
 
   const ids = [...new Set(moves.flatMap((m) => [...m.adds, ...m.drops]))];
-  const [raw, games] = await Promise.all([
+  const [raw, games, injuries] = await Promise.all([
     fetchLeague(cfg, ["kona_player_info"], {
       filter: playerIdsFilter(ids),
       scoringPeriodId: toPeriod,
     }),
     nbaSchedule(cfg.season),
+    loadInjuries(),
   ]);
   const players = new Map(parsePlayerPool(raw, cfg.season).map((p) => [p.id, p]));
-  // Regular weeks only matter for splitting value; one bucket is enough here.
-  const ctx = valueContext(games, {}, toPeriod, LAST_SCORING_PERIOD, 99);
+  // Regular weeks only matter for splitting value; one bucket is enough here. Injured players'
+  // value counts from their return (ADR-078).
+  const ctx = valueContext(
+    games,
+    {},
+    toPeriod,
+    LAST_SCORING_PERIOD,
+    99,
+    absences([...players.values()], injuries, toPeriod),
+  );
   const describe = (id: number): MovedPlayer => {
     const p = players.get(id);
     return { id, name: p?.name ?? `Player ${id}`, ros: p ? rawValue([p], ctx) : 0 };

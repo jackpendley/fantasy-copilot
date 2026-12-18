@@ -3,6 +3,9 @@ import { DateNav, PageHeader, SectionTitle } from "@/components/fc/bits";
 import { TeamTabs } from "@/components/fc/team-tabs";
 import { MatchupDays, type MatchupDay } from "@/components/fc/matchup-days";
 import { PendingMovesNote } from "@/components/fc/pending-moves";
+import { IlPlanNote } from "@/components/fc/il-plan-note";
+import { ilReturnPlan } from "@/lib/nba/il-plan";
+import { loadPrefs } from "@/lib/nba/prefs";
 import { LiveRefresh } from "@/components/live-refresh";
 import { minimalOn } from "@/lib/cpu-saver";
 import { WinChart } from "@/components/win-chart";
@@ -419,8 +422,12 @@ export default async function WeekPage({
   const liveRead =
     mode === "now" ? loadLiveRosters(sp, mp).catch(() => null) : Promise.resolve(null);
 
+  // Jack's Never drop list: an IR return on his roster never cuts them (as on Today).
+  const prefsRead =
+    mineIsJack && dbConfigured() ? loadPrefs().catch(() => null) : Promise.resolve(null);
   // The props blend for players with Vegas lines, once it has passed its test (else ours).
   const perGame = await bestPerGame([...data.teams.flatMap((t) => t.roster)], data, sp);
+  const noDrop = (await prefsRead)?.noDrop;
   const {
     opp,
     myBanked,
@@ -434,7 +441,7 @@ export default async function WeekPage({
     oppPending,
     myWeekRoster,
     oppWeekRoster,
-  } = matchupView(data, sp, perGame, mp);
+  } = matchupView(data, sp, perGame, mp, noDrop);
   const weekMatchups = leagueMatchups(league, sp, mp, perGame);
   const names = new Map(league.teams.map((t) => [t.id, t.name]));
   const matchup = data.matchups.find(
@@ -800,9 +807,7 @@ export default async function WeekPage({
       {/* Right under the headline win chance: the two belong together. */}
       {winPoints.length > 1 && (
         <section className="space-y-1.5">
-          <SectionTitle
-            aside={mode === "now" ? "Before each day's games and through them" : "Through the week"}
-          >
+          <SectionTitle>
             {mode === "now" ? "Win chance this week" : "Win chance during the week"}
           </SectionTitle>
           <div className="rounded-xl border bg-card p-3">
@@ -813,6 +818,21 @@ export default async function WeekPage({
 
       {mode === "now" && mineIsJack && (
         <PendingMovesNote mine={myPending} theirs={oppPending} opponent={opp?.name} />
+      )}
+
+      {/* The IR returns the projection assumes: a cut or a move to IL, never an extra player. */}
+      {mode !== "past" && (
+        <IlPlanNote
+          plan={ilReturnPlan({ roster: myWeekRoster }, data, sp, noDrop)}
+          who={mineIsJack ? "you'd" : "they'd"}
+        />
+      )}
+      {mode !== "past" && oppWeekRoster && (
+        <IlPlanNote
+          plan={ilReturnPlan({ roster: oppWeekRoster }, data, sp)}
+          who="they'd"
+          title={`${opp?.name ?? "Opponent"}: IL return plan`}
+        />
       )}
 
       {/* Minimal mode (lib/cpu-saver.ts): every 5 minutes; pull to refresh anytime. */}

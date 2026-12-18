@@ -954,22 +954,34 @@ function* simulation(input: SimInput): Generator<() => SimTeamResult[], SimTeamR
         const checks = draw(teamKey[ti]!, d, DRAW.active) < t.act;
         if (checks) {
           if (x.ir && outOf(x.ir.player) === 0) {
-            // Back from IR: the player who filled in goes; if he was already streamed away, the
-            // roster's weakest player does (the roster never grows past its size).
-            let fill: P | undefined = x.roster.includes(x.ir.fill) ? x.ir.fill : undefined;
-            if (!fill) for (const r of x.roster) if (!fill || r.fppg < fill.fppg) fill = r;
             const back = x.ir.player;
-            if (fill) {
-              const gone = fill;
-              setRoster(x, [...x.roster.filter((r) => r !== gone), back]);
-              faOwner[gone.h] = -1;
-              if (!inFaList.has(gone)) {
-                faList.push(gone);
-                inFaList.add(gone);
-              }
-              backInPool(gone);
-            } else setRoster(x, [...x.roster, back]);
-            x.ir = null;
+            // Back from IR. A teammate still out (as the IR pickups count it) takes the slot he
+            // frees, the one out longest: no one is cut until that teammate's own return, when
+            // the same designated player goes (ADR-079).
+            let hurt: P | undefined;
+            for (const r of x.roster)
+              if (outOf(r) > 5 && (!hurt || outOf(r) > outOf(hurt))) hurt = r;
+            if (hurt) {
+              const h = hurt;
+              setRoster(x, [...x.roster.filter((r) => r !== h), back]);
+              x.ir = { player: h, fill: x.ir.fill };
+            } else {
+              // Otherwise the player who filled in goes; if he was already streamed away, the
+              // roster's weakest player does (the roster never grows past its size).
+              let fill: P | undefined = x.roster.includes(x.ir.fill) ? x.ir.fill : undefined;
+              if (!fill) for (const r of x.roster) if (!fill || r.fppg < fill.fppg) fill = r;
+              if (fill) {
+                const gone = fill;
+                setRoster(x, [...x.roster.filter((r) => r !== gone), back]);
+                faOwner[gone.h] = -1;
+                if (!inFaList.has(gone)) {
+                  faList.push(gone);
+                  inFaList.add(gone);
+                }
+                backInPool(gone);
+              } else setRoster(x, [...x.roster, back]);
+              x.ir = null;
+            }
           }
           if (!x.ir && x.budget > 0) {
             const hurt = x.roster.find((r) => outOf(r) > 5);

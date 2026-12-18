@@ -5,6 +5,7 @@ import { ilReturnPlan } from "@/lib/nba/il-plan";
 import { loadPrefs } from "@/lib/nba/prefs";
 import { ApplyMoves } from "@/components/apply-moves";
 import { Callout, DateNav, PageHeader, SectionTitle } from "@/components/fc/bits";
+import { InfoNote } from "@/components/fc/info-note";
 import { FitGroup } from "@/components/fc/fit-text";
 import { PlayerRow } from "@/components/fc/player-row";
 import { PendingMovesNote } from "@/components/fc/pending-moves";
@@ -255,13 +256,13 @@ export default async function TodayPage({
           />
           <Group title="Bench" rows={bench} live={live} />
           <Group title="IR" rows={ir} live={live} />
-          <p className="px-1 text-xs text-muted-foreground">
+          <InfoNote>
             Under each score: his projection, the most accurate source we have for that game (our
             model until the Vegas blend passes its accuracy test). Before tip and after the final
             it&apos;s the pregame number; while he&apos;s playing it&apos;s points so far plus the
             rest of it. ▲/▼ = 5+ points and 20%+ off. Tap a player for his card: our model, Vegas
             and ESPN side by side, recent games, and rest-of-season value.
-          </p>
+          </InfoNote>
         </FitGroup>
       </div>
       {/* Minimal mode (lib/cpu-saver.ts): every 5 minutes; pull to refresh anytime. */}

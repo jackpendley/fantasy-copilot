@@ -1226,3 +1226,53 @@
   - **Until a context with them is stored** (the first nightly after the deploy), no ramps apply.
   - **Not changed:** the ramp's rule and factors, as tested and approved.
   - **The same gap** left the minutes trend (Oct 20) inactive all season. It stays as it has run, off in practice, pending Jack's call (MODEL_CARD, Dec 17).
+
+## ADR-078: rest-of-season points count only the games a player can play; trade fill-ins can play (2026-12-17)
+
+- **Why (Jack, Dec 17):** trade ideas assumed Jack or his partner would pick up players out all season, such as Dereck Lively II and Kristaps Porzingis.
+  - On Dec 17, 38 of the 55 stored trade ideas filled an open roster spot with Lively.
+  - Porzingis already had Jack's out-for-the-season call (ADR-075). The app knew it and still listed him as the pickup.
+- **Cause:** `rawValue` (raw rest-of-season points) multiplied FP/G by every remaining team game and ignored `ctx.outUntil`.
+  - `applyTrade` and the trade search's quick fill estimate chose fill-ins by it.
+  - `teamValue` already counted injured players from their return, so a season-out pickup added 0 lineup points while the idea still showed him.
+- **Decision (Jack approved, Dec 17):**
+  - **`rawValue` counts only the games from a player's estimated return**, and none for a player out for the season.
+    - It is used for: trade fill-in and cut order, the trade raw gap, Draft → Redraft rank and the hindsight draft's candidates, the team page's "season" points, League → What changed, and roster-move history.
+    - League → What changed now reads injuries for this (`loadInjuries`).
+  - **Fill-ins (`fillInEligible`):** anyone not ruled out can fill an open spot, day-to-day included. A ruled-out free agent can only for a short absence:
+    - back within 14 days by ESPN's estimate (a week when it gives none);
+    - not out for the season (ESPN's date or Jack's call);
+    - not in a long absence:
+      - 15+ team games in a row, i.e. his return ramp (ADR-077); or
+      - no games this season while his team has played 15+. This covers the days before the played games are stored.
+  - **Jack's nuance:** "an elite player who's Out but projected to return soon" is still considered. Eligible fill-ins are ranked by the games they can play, so a star out two days comes ahead of a healthy weaker player.
+- **Not changed:** projections, the season simulation's own streaming (it already skips absent free agents, `fitStreams`), and ESPN's dates.
+- **Checked on live data (read-only, Dec 17):**
+  - The rebuilt search added Jeremiah Fears (40) and Collin Gillespie (11), and no ruled-out player.
+  - Lively: out until day 64, ineligible (0 games). Porzingis: 0 rest-of-season points.
+- **Test:** `test/trade.test.ts`, "free-agent fill-ins and availability (ADR-078)".
+
+## ADR-079: an IR return never adds a player the roster can't hold (2026-12-17)
+
+- **Why (Jack, Dec 17):** the Matchup projection activated Duren from the IR slot without cutting anyone or moving another Out player to IR. That inflated the week with an extra player.
+  - `projectTeamWeek` had no roster limit.
+  - With ESPN's date passed and Duren still Out ("back tomorrow"), he was added for most of each week. ADR-072 had noted this.
+- **Decision:**
+  - **One activation rule (`teamValue`), refining ADR-057:**
+    - When the return finds a full roster, a teammate still ruled out (ESPN status allowed on IR) and out past that day takes the freed IR slot, the one out longest first.
+    - That teammate's own return is handled the same way later.
+    - Only when no such teammate exists is the least-missed player cut.
+  - **The week projection follows the plan** (`rosterPlan` → `projectTeamWeek(…, plan)`):
+    - an IR-slot player counts only from his planned activation, and never without a plan;
+    - the cut player counts until the day before;
+    - a player moved to IR doesn't count until his own return.
+    - This applies to Matchup (both teams), Waivers' baseline, and each what-if (with that move's own plan).
+  - **The season simulation:** a returning IR player first swaps with a teammate out more than 5 days, the same threshold as its IR pickups. Otherwise the designated cut goes, as before.
+    - The sim goldens were re-recorded.
+    - On Dec 17's live Outlook (4,000 seasons) every team's odds moved 0.6 points or less (Jack 24.4% → 24.6% title).
+  - **The Matchup page** shows each side's IL return plan.
+- **Effect on logs:** matchup snapshots (the win-probability test's log) use the corrected projection from this deploy on.
+- **Tests:**
+  - `test/week-ir.test.ts`;
+  - `test/trade.test.ts` (IR swap cases);
+  - `packages/fantasy-core` sim goldens.

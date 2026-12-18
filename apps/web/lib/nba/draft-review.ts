@@ -210,10 +210,27 @@ export function fullSeasonValue(
 }
 
 /**
+ * Gone before this pick in the replay? Others' real picks already decide that for the players
+ * they took. A player Jack really took at pick X never shows up in their picks, yet they'd have
+ * taken him: so after X he's available only while ESPN's market had him going later, by ADP
+ * (else ESPN's preseason rank, the draft board). With neither, only up to X.
+ */
+export function goneByMarket(
+  p: Pick<RosterPlayer, "market">,
+  jackTookAt: number | undefined,
+  overall: number,
+): boolean {
+  if (jackTookAt == null || overall <= jackTookAt) return false;
+  const market = p.market?.adp ?? p.market?.espnRank ?? null;
+  return market == null || market <= overall;
+}
+
+/**
  * Replay the draft: every other team's picks as they were (and every keeper), and at each of
  * Jack's picks the available player who adds the most full-season value to the team built so
- * far (lineup fit included). `candidates` caps the players tried per pick (the best by raw
- * full-season points) to keep it fast.
+ * far (lineup fit included). A player Jack really drafted stays available only as long as ESPN's
+ * market says he would have (`goneByMarket`). `candidates` caps the players tried per pick (the
+ * best by raw full-season points) to keep it fast.
  */
 export function hindsightDraft(
   order: DraftPick[],
@@ -229,6 +246,7 @@ export function hindsightDraft(
   // Others' picks are fixed: a player they took is gone from his pick on (one Jack takes first
   // just leaves that later pick empty: who they'd have taken instead is unknowable).
   const taken = new Set<number>();
+  const jackTookAt = new Map(mine.map((p) => [p.playerId, p.overall]));
   const pool = [...players.values()].sort((a, b) => rawFull(b) - rawFull(a));
   const roster: RosterPlayer[] = [];
   const picks: { pick: DraftPick; playerId: number }[] = [];
@@ -242,7 +260,12 @@ export function hindsightDraft(
       continue;
     }
     const open = pool
-      .filter((p) => !taken.has(p.id) && !roster.some((r) => r.id === p.id))
+      .filter(
+        (p) =>
+          !taken.has(p.id) &&
+          !roster.some((r) => r.id === p.id) &&
+          !goneByMarket(p, jackTookAt.get(p.id), pick.overall),
+      )
       .slice(0, candidates);
     const base = fullSeasonValue(roster, ctx, soFar).total;
     let best: RosterPlayer | null = null;

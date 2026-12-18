@@ -48,6 +48,7 @@ function RangeLinks({ range }: { range: Range }) {
         <Link
           key={r}
           href={`/settings/performance?range=${r}`}
+          scroll={false}
           aria-current={r === range ? "page" : undefined}
           className={cn(
             "flex-1 rounded-md px-3 py-1 text-center font-medium",

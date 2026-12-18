@@ -8,6 +8,7 @@ import { matchupPeriodOf, scoringPeriodsOf } from "./calendar";
 import type { loadLeague } from "./data";
 import { buildDayBoard, type DayRow } from "./day";
 import { absences } from "./availability";
+import { rosterPlan } from "./il-plan";
 import { gameElapsed, isStarting } from "./live";
 import { pendingMoves, weekRoster, type PendingMoves } from "./roster";
 import { projectTeamWeek, startSd, winProbability, type TeamWeek, type WeekInputs } from "./week";
@@ -34,6 +35,9 @@ export interface MatchupView {
   weekInputs: WeekInputs;
   myWeekRoster: FantasyTeam["roster"];
   oppWeekRoster: FantasyTeam["roster"] | null;
+  /** Each side's IR returns as projected (rosterPlan): what-ifs on the same roster reuse them. */
+  myPlan: ReturnType<typeof rosterPlan>;
+  oppPlan: ReturnType<typeof rosterPlan>;
   mine: TeamWeek;
   theirs: TeamWeek | null;
   pWin: number | null;
@@ -50,12 +54,14 @@ export function asTeam(data: LeagueData, teamId: number): LeagueData {
 /**
  * `perGame`: today's projections to use instead of our model's (the props blend,
  * lib/nba/best.ts). `week`: another matchup week than today's (past: final; later: projected).
+ * `noDrop`: Jack's Never drop list, when `data.me` is Jack's team (an IR return never cuts them).
  */
 export function matchupView(
   data: LeagueData,
   sp: number,
   perGame?: Map<number, number>,
   week?: number,
+  noDrop?: ReadonlySet<number>,
 ): MatchupView {
   const now = matchupPeriodOf(sp);
   const mp = week ?? now;
@@ -125,9 +131,12 @@ export function matchupView(
           todayRemaining: remainingToday(rows, scoreboard),
           todayVar: remainingTodayVar(rows, scoreboard),
         };
-  const mine = projectTeamWeek(myWeek.roster, { ...weekInputs, ...today(myToday) });
+  // IR returns need room: a cut or a teammate moved to IR, never an extra player (ADR-079).
+  const myPlan = past ? [] : rosterPlan(myWeek.roster, data, sp, noDrop);
+  const oppPlan = past || !oppWeek ? [] : rosterPlan(oppWeek.roster, data, sp);
+  const mine = projectTeamWeek(myWeek.roster, { ...weekInputs, ...today(myToday) }, myPlan);
   const theirs = oppWeek
-    ? projectTeamWeek(oppWeek.roster, { ...weekInputs, ...today(oppToday!) })
+    ? projectTeamWeek(oppWeek.roster, { ...weekInputs, ...today(oppToday!) }, oppPlan)
     : null;
   const pWin = theirs
     ? winProbability(myBanked, mine.remaining, oppBanked, theirs.remaining)
@@ -145,6 +154,8 @@ export function matchupView(
     weekInputs,
     myWeekRoster: myWeek.roster,
     oppWeekRoster: oppWeek?.roster ?? null,
+    myPlan,
+    oppPlan,
     mine,
     theirs,
     pWin,

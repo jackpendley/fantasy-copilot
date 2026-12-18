@@ -103,18 +103,20 @@ const hash = (x: unknown) =>
     .update(JSON.stringify(x, (_, v) => (typeof v === "number" ? Number(v.toPrecision(10)) : v)))
     .digest("hex");
 
+// Re-recorded Dec 17 for the IR swap (ADR-079): a teammate still out takes the IR slot a return
+// frees, instead of a cut.
 describe("the simulator's numbers", { timeout: 120_000 }, () => {
   it("are exactly as fixed, with streaming by fit", () => {
     const l = league(true);
     expect(hash(runChunk(toWire(l), 1, [moveOf(l)], 3, 60, 3))).toBe(
-      "9b7c55a09780cd236e390d60cf9ab8be16ae235f51d4ca7d11d7b5f64398d663",
+      "426cb67e26646b57e21e3d416649a971de8f4681ec09672c44fdad8f73ffa541",
     );
   });
 
   it("are exactly as fixed, with the raw-value streaming rule", () => {
     const l = league(false);
     expect(hash(runChunk(toWire(l), 1, [moveOf(l)], 3, 60, 3))).toBe(
-      "38ee239a95549d0bd1b68cb71eaa0b0d959f2393470ce391ba5449fff365571a",
+      "236f98c81a2c3d757a880dc154ffd148543c83ff7269ca32a78e2af4e8521cab",
     );
   });
 });

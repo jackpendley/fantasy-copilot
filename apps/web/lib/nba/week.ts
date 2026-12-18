@@ -6,6 +6,7 @@ import { optimizeLineup, playProbability, type Position } from "@fantasy-copilot
 import type { InjuryReport } from "@fantasy-copilot/nba-data";
 import { afterReturn } from "./teammate-return";
 import { factorOn } from "./context-factor";
+import type { Activation } from "./trade";
 import {
   gameEnvironment,
   matchupFactor,
@@ -80,8 +81,31 @@ export function playChance(status: string, daysAhead: number): number {
   return DAY_TO_DAY_AHEAD[daysAhead - 1] ?? 1;
 }
 
-export function projectTeamWeek(roster: RosterPlayer[], input: WeekInputs): TeamWeek {
+/** IR returns as the season value plans them: who comes back when, and whom it cuts or moves to IR. */
+export type RosterPlan = Pick<Activation, "player" | "day" | "drop" | "toIR">[];
+
+/**
+ * `plan`: the roster's IR returns (`teamValue(...).activations`, ADR-079). A player in the IR
+ * slot counts only from the day the plan activates him (never without one); the player his
+ * return cuts, only until the day before; a teammate moved to the IR slot, not from that day
+ * until his own return. The roster never holds more than it can.
+ */
+export function projectTeamWeek(
+  roster: RosterPlayer[],
+  input: WeekInputs,
+  plan: RosterPlan = [],
+): TeamWeek {
   const injuries = new Map(input.injuries.map((i) => [i.playerId, i.status]));
+  const activatedOn = new Map(plan.map((a) => [a.player.id, a.day]));
+  const cutOn = new Map(plan.flatMap((a) => (a.drop ? [[a.drop.id, a.day] as const] : [])));
+  const toIROn = new Map(plan.flatMap((a) => (a.toIR ? [[a.toIR.id, a.day] as const] : [])));
+  const onRoster = (p: RosterPlayer, sp: number) => {
+    const back = activatedOn.get(p.id) ?? Infinity;
+    if (p.slot === "IR" && sp < back) return false;
+    if (sp >= (cutOn.get(p.id) ?? Infinity)) return false;
+    const moved = toIROn.get(p.id);
+    return moved == null || sp < moved || sp >= back;
+  };
   const startsByDay = new Map<number, Set<number>>();
   const slotsByDay = new Map<number, Map<number, string>>();
   const gamesByDay = new Map<number, Set<number>>();
@@ -117,7 +141,7 @@ export function projectTeamWeek(roster: RosterPlayer[], input: WeekInputs): Team
         matchupFactor(input.defense, home ? g.awayProTeamId : g.homeProTeamId, p.positions)
       );
     };
-    const playing = roster.filter((p) => teams.has(p.proTeamId));
+    const playing = roster.filter((p) => teams.has(p.proTeamId) && onRoster(p, sp));
     gamesByDay.set(sp, new Set(playing.map((p) => p.id)));
     if (sp < input.fromPeriod) continue;
     const ahead = sp - asOf;
@@ -126,6 +150,7 @@ export function projectTeamWeek(roster: RosterPlayer[], input: WeekInputs): Team
       eligible: p.positions as Position[],
       value:
         teams.has(p.proTeamId) &&
+        onRoster(p, sp) &&
         (input.availableFrom?.get(p.id) ?? 0) <= sp &&
         sp <= (input.availableUntil?.get(p.id) ?? Infinity)
           ? chance(p, sp, ahead) *

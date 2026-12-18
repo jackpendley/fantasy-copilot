@@ -212,6 +212,49 @@ describe("teamValue with injuries", () => {
     expect(v.activations[0]!.drop?.id).toBe(4);
   });
 
+  it("moves a teammate still ruled out to the IR slot instead of cutting anyone (ADR-079)", () => {
+    // Synthetic: the 10-point guard (4) is Out until day 99, so ESPN lets him onto IR.
+    const ctxIR = valueContext(
+      games,
+      { ...SLOTS, IR: 1 },
+      1,
+      10,
+      1,
+      new Map([
+        [9, { outUntil: 5 }],
+        [4, { outUntil: 99 }],
+      ]),
+    );
+    const out4 = mine.map((x) => (x.id === 4 ? { ...x, injuryStatus: "OUT" } : x));
+    const v = teamValue([...out4, { ...p(9, "C", 35), slot: "IR" }], ctxIR);
+    expect(v.activations).toHaveLength(1);
+    expect(v.activations[0]!.drop).toBeNull();
+    expect(v.activations[0]!.toIR?.id).toBe(4);
+  });
+
+  it("handles the swapped player's own return later: then someone is cut", () => {
+    // He's back on day 8: the roster is full again, so the cheapest goes then, not on day 5.
+    const ctxIR = valueContext(
+      games,
+      { ...SLOTS, IR: 1 },
+      1,
+      10,
+      1,
+      new Map([
+        [9, { outUntil: 5 }],
+        [4, { outUntil: 8 }],
+      ]),
+    );
+    const out4 = mine.map((x) => (x.id === 4 ? { ...x, injuryStatus: "OUT" } : x));
+    const v = teamValue([...out4, { ...p(9, "C", 35), slot: "IR" }], ctxIR);
+    expect(
+      v.activations.map((a) => [a.player.id, a.day, a.drop?.id ?? null, a.toIR?.id ?? null]),
+    ).toEqual([
+      [9, 5, null, 4],
+      [4, 8, 3, null],
+    ]);
+  });
+
   it("never cuts a Never drop player for an IR return (ADR-060)", () => {
     const ctxIR = valueContext(
       games,

@@ -1251,3 +1251,28 @@
   - The rebuilt search added Jeremiah Fears (40) and Collin Gillespie (11), and no ruled-out player.
   - Lively: out until day 64, ineligible (0 games). Porzingis: 0 rest-of-season points.
 - **Test:** `test/trade.test.ts`, "free-agent fill-ins and availability (ADR-078)".
+
+## ADR-079: an IR return never adds a player the roster can't hold (2026-12-17)
+
+- **Why (Jack, Dec 17):** the Matchup projection activated Duren from the IR slot without cutting anyone or moving another Out player to IR. That inflated the week with an extra player.
+  - `projectTeamWeek` had no roster limit.
+  - With ESPN's date passed and Duren still Out ("back tomorrow"), he was added for most of each week. ADR-072 had noted this.
+- **Decision:**
+  - **One activation rule (`teamValue`), refining ADR-057:**
+    - When the return finds a full roster, a teammate still ruled out (ESPN status allowed on IR) and out past that day takes the freed IR slot, the one out longest first.
+    - That teammate's own return is handled the same way later.
+    - Only when no such teammate exists is the least-missed player cut.
+  - **The week projection follows the plan** (`rosterPlan` → `projectTeamWeek(…, plan)`):
+    - an IR-slot player counts only from his planned activation, and never without a plan;
+    - the cut player counts until the day before;
+    - a player moved to IR doesn't count until his own return.
+    - This applies to Matchup (both teams), Waivers' baseline, and each what-if (with that move's own plan).
+  - **The season simulation:** a returning IR player first swaps with a teammate out more than 5 days, the same threshold as its IR pickups. Otherwise the designated cut goes, as before.
+    - The sim goldens were re-recorded.
+    - On Dec 17's live Outlook (4,000 seasons) every team's odds moved 0.6 points or less (Jack 24.4% → 24.6% title).
+  - **The Matchup page** shows each side's IL return plan.
+- **Effect on logs:** matchup snapshots (the win-probability test's log) use the corrected projection from this deploy on.
+- **Tests:**
+  - `test/week-ir.test.ts`;
+  - `test/trade.test.ts` (IR swap cases);
+  - `packages/fantasy-core` sim goldens.

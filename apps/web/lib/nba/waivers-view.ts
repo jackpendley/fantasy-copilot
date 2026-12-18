@@ -103,7 +103,7 @@ async function readWaiverInputs(now = new Date()) {
     data,
     sp,
   );
-  const view = matchupView(data, sp, perGame);
+  const view = matchupView(data, sp, perGame, undefined, prefs.noDrop);
 
   const todayGames = data.games.filter((g) => g.scoringPeriodId === sp);
   const board = buildDayBoard({
@@ -153,6 +153,7 @@ async function readWaiverInputs(now = new Date()) {
     leaving: view.myPending.drops,
     freeAgents,
     week: view.weekInputs,
+    weekPlan: view.myPlan,
     myBanked: view.myBanked,
     oppBanked: view.oppBanked,
     myRemaining: view.mine.remaining,

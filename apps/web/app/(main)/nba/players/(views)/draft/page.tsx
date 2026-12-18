@@ -4,6 +4,7 @@
 
 import Link from "next/link";
 import { Callout, SectionTitle } from "@/components/fc/bits";
+import { InfoNote } from "@/components/fc/info-note";
 import {
   DRAFT_FILTERS,
   DRAFT_SORTS,
@@ -135,7 +136,20 @@ export default async function DraftPage({
       )}
 
       <section className="space-y-1.5">
-        <SectionTitle aside="Full-season value: points so far as a starter, plus the rest">
+        <SectionTitle
+          info={
+            <>
+              Full-season value: points so far as a starter, plus the rest. Every other team&apos;s
+              picks stay as they were. At each of your picks it takes the available player who adds
+              the most to the team built so far: points so far (counted at the share of games
+              he&apos;d start for you) plus his projected starting points for the rest of the
+              season, playoff weeks weighted, positions and roster slots included. A player it takes
+              before another team did leaves that team&apos;s pick empty. A player you drafted is
+              available after your real pick only while ESPN&apos;s average draft position (else its
+              preseason rank) had him going later.
+            </>
+          }
+        >
           Your draft in hindsight
         </SectionTitle>
         {v.hindsight ? (
@@ -218,16 +232,11 @@ export default async function DraftPage({
             Working out the hindsight draft (a minute or so after this visit). Refresh to see it.
           </Callout>
         )}
-        <p className="px-1 text-xs text-muted-foreground">
-          Every other team&apos;s picks stay as they were. At each of your picks it takes the
-          available player who adds the most to the team built so far: points so far (counted at the
-          share of games he&apos;d start for you) plus his projected starting points for the rest of
-          the season, playoff weeks weighted, positions and roster slots included. A player it takes
-          before another team did leaves that team&apos;s pick empty. A player you drafted is
-          available after your real pick only while ESPN&apos;s average draft position (else its
-          preseason rank) had him going later.
-          {v.hindsight && !v.hindsightFresh && " From yesterday; today's is being worked out."}
-        </p>
+        {v.hindsight && !v.hindsightFresh && (
+          <p className="px-1 text-xs text-muted-foreground">
+            From yesterday; today&apos;s is being worked out.
+          </p>
+        )}
       </section>
 
       <section className="space-y-1.5">
@@ -238,11 +247,11 @@ export default async function DraftPage({
           initialSort={sort}
           minGamesJudged={MIN_GAMES_JUDGED}
         />
-        <p className="px-1 text-xs text-muted-foreground">
+        <InfoNote label="About these columns">
           Ours: our pre-draft rank and projected FP/G. Pick: where ESPN&apos;s draft took him. Now:
           today&apos;s projection. FP/G rk: this season (5+ games). Redraft: by projected points for
           the rest of the season, if the league drafted today.
-        </p>
+        </InfoNote>
       </section>
     </>
   );

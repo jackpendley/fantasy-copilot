@@ -8,6 +8,7 @@ import { ImpactfulMoves } from "@/components/fc/move-history";
 import { mostImpactfulMoves } from "@/lib/nba/move-history";
 import { ArrowLeftRight, RefreshCw } from "lucide-react";
 import { PageHeader, SectionTitle, StatTile } from "@/components/fc/bits";
+import { InfoNote } from "@/components/fc/info-note";
 import { StandingsTable, type StandingsRow } from "@/components/fc/standings-table";
 import { WhatChanged } from "@/components/fc/what-changed";
 import { LiveRefresh } from "@/components/live-refresh";
@@ -262,19 +263,18 @@ export default async function LeaguePage({
 
       {o?.latest && o.previous && (
         <section className="space-y-1.5">
-          <SectionTitle aside={`since ${when(o.previous.run_at)}`}>What changed</SectionTitle>
+          <SectionTitle
+            aside={`since ${when(o.previous.run_at)}`}
+            info={`Shows teams whose title odds moved a point or more, or who changed their roster. Each run plays out ${o.latest.seasons.toLocaleString("en-US")} seasons with the same random draws for the same players, so moves mostly reflect real changes (rosters, results, projections, injuries).`}
+          >
+            What changed
+          </SectionTitle>
           <WhatChanged
             latest={o.latest.results}
             previous={o.previous.results}
             moves={o.moves}
             myId={myId}
           />
-          <p className="px-1 text-xs text-muted-foreground">
-            Shows teams whose title odds moved a point or more, or who changed their roster. Each
-            run plays out {o.latest.seasons.toLocaleString("en-US")} seasons with the same random
-            draws for the same players, so moves mostly reflect real changes (rosters, results,
-            projections, injuries).
-          </p>
         </section>
       )}
 
@@ -298,14 +298,14 @@ export default async function LeaguePage({
         <SectionTitle aside="Tap a team for its roster">Standings</SectionTitle>
 
         <StandingsTable rows={rows} initialSort={sort} showOdds={!!shown} />
-        <p className="px-1 text-xs text-muted-foreground">
+        <InfoNote label="About these columns">
           PF = points scored. Pts/wk = projected starting-lineup points per regular-season week from
           today (each day&apos;s best lineup from the players with a game); # is its power rank.
           Average strength: {fmtPts(v.teams.reduce((a, t) => a + t.perWeek, 0) / v.teams.length)}{" "}
           pts/wk.
           {shown &&
             " Odds: a Monte Carlo of the rest of the season on the real NBA and league schedules (daily lineups, streaky injuries, form swings, and each manager's lineup and waiver habits). 6-team playoffs in weeks 20-22; completed weeks keep their real results. Active = the share of days the simulation expects the manager to set a lineup, from this season's lineup moves (last season's only when the same ESPN owner returns; a new owner starts at 70%). Bye = a top-2 seed, which skips the first playoff round. Title bars are scaled to the favorite. Tap a column to sort; tap again to flip."}
-        </p>
+        </InfoNote>
       </section>
     </>
   );

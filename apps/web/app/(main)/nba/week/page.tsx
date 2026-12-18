@@ -800,9 +800,7 @@ export default async function WeekPage({
       {/* Right under the headline win chance: the two belong together. */}
       {winPoints.length > 1 && (
         <section className="space-y-1.5">
-          <SectionTitle
-            aside={mode === "now" ? "Before each day's games and through them" : "Through the week"}
-          >
+          <SectionTitle>
             {mode === "now" ? "Win chance this week" : "Win chance during the week"}
           </SectionTitle>
           <div className="rounded-xl border bg-card p-3">

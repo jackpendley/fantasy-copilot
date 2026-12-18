@@ -30,7 +30,17 @@
 | Shadow test 2 (#258)   | Logged nothing Dec 10–17.                                                                                                                                                                                                     | **#266:** reads recorded box scores; MODEL_CARD amendment (window starts Dec 17's pregame snapshot).                                                                                  |
 | Minutes trend (Oct 20) | Never applied: needs 8 games.                                                                                                                                                                                                 | **Left as it has run.** Out of sample on this season's 4,399 affected games it adds nothing (squared −0.07 [−0.98, 0.85]). Jack decides: turn it on or retire it.                     |
 
-## This session (Dec 10 – Dec 17)
+## Jack's Dec 17 app notes: all merged Dec 17
+
+| PR   | Branch                       | What                                                                                                                                                                                                                                                                                                                            |
+| ---- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #272 | `trade-availability`         | **ADR-078.** Trade fill-ins skip players ruled out for long. Allowed: back within 14 days, not out for the season, no ramp, not 0 GP after 15+ team games. Rest-of-season value counts only games a player can play. Live check: 55 stored ideas added Lively ×38; the new rule makes 58 ideas, none adding a ruled-out player. |
+| #278 | `ir-returns` (reopened #273) | **ADR-079.** An IR return moves a still-Out teammate to IR before cutting anyone (season value, sim, IL plan). The week projection plays only legal rosters: the Matchup no longer adds Duren as an extra player. The Matchup shows both teams' IL plans. Sim goldens re-recorded (every team moved ≤ 0.6 points).              |
+| #274 | `draft-tab`                  | Hindsight: a player Jack drafted is available later only while ESPN's ADP had him going later (Tatum, ADP 8.35, no longer offered in round 5). Jack's picks highlighted. Filters without a reload.                                                                                                                              |
+| #275 | `smooth-ui`                  | Filters keep the scroll position. Pull-to-refresh rebuilt iOS-style: the page follows the finger, an 8 s cap ends the endless spin. The Matchup dropdown animates.                                                                                                                                                              |
+| #276 | `trim-text`                  | The Week chart's redundant aside is removed; method notes are behind ⓘ (`SectionTitle info`, `InfoNote`). Draft tab's notes: #279.                                                                                                                                                                                              |
+
+## Model sessions (Dec 10 – Dec 17)
 
 | PR         | What                                                                                                                                                    |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -54,9 +64,16 @@
 - **Dec 10, model changes:** a change, either way, can be made mid-season, but only after Jack approves it with the evidence in front of him.
 - **Dec 10, absences:** model who gains by role and minutes, not one boost for every teammate. Confirm it with data and tests.
 - **Dec 10, measure:** squared error decides projection tests; absolute error is reported.
+- **Dec 17, unavailable players:** trade fill-ins skip anyone ruled out for long, but a player out briefly is still considered, valued from his return. Rest-of-season value is availability-aware everywhere (ADR-078).
+- **Dec 17, IR returns:** projections never hold an extra player. A still-Out teammate moves to IR first, else someone is cut (ADR-079).
+- **Dec 17, UI:** highlight Jack's draft rows; trim text and tuck explanations behind ⓘ.
 
 ## Waiting on Jack
 
+0. **Test the Dec 17 changes on production:**
+   - pull-to-refresh on a real phone;
+   - the trimmed text (the list is in #276);
+   - Trades (no ruled-out pickups once the stored ideas refresh) and the Matchup's IL plans.
 1. **Minutes trend:** turn it on, or retire it? It has never applied and shows no gain this season. Recommendation: retire it, which matches production.
 2. **DARKO weight:** keep 0.6 until test 6 decides (recommended), or switch the nightly choice to squared error now (about 0.4).
 3. **Plans:** Vercel Pro's $20 for Dec 10 – Jan 9 was charged after the switch to Hobby (invoice JAZ1COAX-0004); Jack asks Vercel Billing for a refund. Neon Launch → Free a few days later, outside game time.
@@ -95,6 +112,7 @@
 - **Nov 10:** the Moves card's weekly win chance assumes both teams set their best lineup daily.
 - **Scheduling** stays on cron-job.org.
 - **Other sessions** work in their own worktrees. `tiered-jobs` holds a WIP migration `0034_sim_jobs_tiers.sql`, which must be renumbered past 0042 before it merges.
+- **`wip-test-5d`** (local branch, main checkout): another session's test-5d WIP commit from Dec 17, kept when the IR PR was merged. It was never pushed.
 
 ## Renewals
 

@@ -11,6 +11,7 @@ import {
 import {
   applyTrade,
   evaluateTrade,
+  fillInEligible,
   findTradeTargets,
   rawValue,
   teamValue,
@@ -279,6 +280,72 @@ describe("applyTrade (uneven deals)", () => {
     const b = applyTrade(theirs, [theirs[0]!, theirs[1]!], [mine[0]!], ctx, fa, taken);
     expect(a.moves.added.map((x) => x.id)).toEqual([20]);
     expect(b.moves.added.map((x) => x.id)).toEqual([21]);
+  });
+});
+
+describe("free-agent fill-ins and availability (ADR-078)", () => {
+  // Synthetic: a 60-day schedule, every pro team playing daily; today is day 20, so every team
+  // has played 19 games. Jack sends two players for one and must fill a spot.
+  const long: ProGame[] = [];
+  for (let day = 1; day <= 60; day++)
+    for (let t = 1; t <= 30; t += 2)
+      long.push({
+        gameId: day * 100 + t,
+        scoringPeriodId: day,
+        date: 0,
+        homeProTeamId: t,
+        awayProTeamId: t + 1,
+      });
+  const played = (pl: RosterPlayer, gp: number): RosterPlayer => ({
+    ...pl,
+    season: { avg: pl.projection!.avg, total: pl.projection!.avg! * gp, stats: { GP: gp } },
+  });
+  const healthy = played(p(20, "PG", 18, 1), 19);
+  const star = played(p(21, "PG", 40, 1), 17); // out 2 days
+  const seasonOut = played(p(22, "PG", 45, 1), 5); // ESPN's date (or Jack's call) past the season
+  const sliding = played(p(23, "C", 35, 1), 0); // out all season, ESPN says back in 5 days
+  const ramped = { ...played(p(24, "PG", 38, 1), 3), returnRamp: [{ day: 25, factor: 0.69 }] };
+  const longOut = played(p(25, "PG", 42, 1), 12); // back in 20 days
+  const injured = new Map([
+    [21, { outUntil: 22 }],
+    [22, { outUntil: 61 }],
+    [23, { outUntil: 25 }],
+    [24, { outUntil: 25 }],
+    [25, { outUntil: 40 }],
+  ]);
+  const c = valueContext(long, SLOTS, 20, 60, 6, injured);
+
+  it("counts raw value only from a player's estimated return", () => {
+    expect(rawValue([star], c)).toBeCloseTo(40 * k * 39, 6); // days 22-60
+    expect(rawValue([seasonOut], c)).toBe(0);
+    expect(rawValue([healthy], c)).toBeCloseTo(18 * k * 41, 6);
+  });
+
+  it("lets only healthy players and short, ordinary absences fill a spot", () => {
+    expect(fillInEligible(healthy, c)).toBe(true);
+    expect(fillInEligible(star, c)).toBe(true);
+    expect(fillInEligible(seasonOut, c)).toBe(false);
+    expect(fillInEligible(sliding, c)).toBe(false); // no games while his team played 19
+    expect(fillInEligible(ramped, c)).toBe(false); // a 15+ game absence (return ramp)
+    expect(fillInEligible(longOut, c)).toBe(false); // 20 days away
+  });
+
+  it("adds the elite player back in two days, never the season-long absences", () => {
+    const fa = [seasonOut, sliding, ramped, longOut, healthy, star];
+    const r = applyTrade(mine, [mine[0]!, mine[1]!], [theirs[0]!], c, fa);
+    expect(r.moves.added.map((x) => x.id)).toEqual([21]);
+    const two = applyTrade(mine, [mine[0]!, mine[1]!, mine[2]!], [theirs[0]!], c, fa);
+    expect(two.moves.added.map((x) => x.id)).toEqual([21, 20]);
+  });
+
+  it("adds no one rather than a player who can't play", () => {
+    const r = applyTrade(mine, [mine[0]!, mine[1]!], [theirs[0]!], c, [seasonOut, sliding]);
+    expect(r.moves.added).toEqual([]);
+  });
+
+  it("survives the trip to the worker as JSON", () => {
+    const back = JSON.parse(JSON.stringify({ t: c.teamGamesBefore })).t;
+    expect(fillInEligible(sliding, { ...c, teamGamesBefore: back })).toBe(false);
   });
 });
 

@@ -1,7 +1,9 @@
 "use client";
 
 // A card that opens to show more when tapped anywhere on it (the Matchup scoreboard). It stays
-// open through the page's live refreshes (router.refresh keeps this state).
+// open through the page's live refreshes (router.refresh keeps this state). Opening and closing
+// slide the details in and out (a grid row from 0fr to 1fr); the details mount on first open and
+// then stay, so closing animates too.
 
 import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
@@ -18,8 +20,13 @@ export function ExpandCard({
   label: string;
 }) {
   const [open, setOpen] = useState(false);
+  // Mounted from the first open on (closing needs them there to slide away).
+  const [shown, setShown] = useState(false);
   const id = useId();
-  const toggle = () => setOpen((o) => !o);
+  const toggle = () => {
+    setShown(true);
+    setOpen((o) => !o);
+  };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
@@ -49,11 +56,19 @@ export function ExpandCard({
           />
         </div>
       </div>
-      {open && (
-        <div id={id} className="border-t px-4 pt-3 pb-4 sm:px-5">
-          {details}
+      <div
+        id={id}
+        inert={!open}
+        aria-hidden={!open}
+        className={cn(
+          "grid transition-[grid-template-rows,opacity] duration-250 ease-out motion-reduce:transition-none",
+          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          {shown && <div className="border-t px-4 pt-3 pb-4 sm:px-5">{details}</div>}
         </div>
-      )}
+      </div>
     </div>
   );
 }

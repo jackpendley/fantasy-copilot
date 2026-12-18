@@ -407,6 +407,7 @@ async function Targets({
             <Link
               key={s}
               prefetch={false}
+              scroll={false}
               href={s === "All" ? "/nba/league/trades" : `/nba/league/trades?size=${s}`}
               className={cn(
                 "rounded-lg border px-2.5 py-1 text-xs font-medium",
@@ -518,6 +519,7 @@ export default async function TradesPage({
             <Link
               key={t.id}
               prefetch={false}
+              scroll={false}
               href={`/nba/league/trades?team=${t.id}`}
               className={cn(
                 "rounded-lg border px-2.5 py-1 text-xs font-medium break-words",

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DraftPick, ProGame, RosterPlayer } from "@fantasy-copilot/espn";
 import {
   draftAccuracy,
+  goneByMarket,
   hindsightDraft,
   matchRankings,
   parseRankingsCsv,
@@ -116,10 +117,55 @@ describe("the hindsight draft", () => {
     const h = hindsightDraft(order, 1, players, ctx, soFar, (x) => soFar(x) + x.season!.avg! * 20)!;
     expect(h.actual.map((x) => x.playerId)).toEqual([2, 4, 6]);
     // Pick 1: the best player (team 2's pick of him is left empty); pick 4: a guard, since only
-    // one C starts (team 2's guard, 3, is gone by then); pick 5: the best left, the 45-point C
-    // the real draft took first.
-    expect(h.hindsight.map((x) => x.playerId)).toEqual([1, 5, 2]);
+    // one C starts (team 2's guard, 3, is gone by then); pick 5: Jack's real picks 2 and 4 (no
+    // ESPN market data here) were available only up to where he took them, so the weak guard.
+    expect(h.hindsight.map((x) => x.playerId)).toEqual([1, 5, 6]);
     expect(h.hindsightValue).toBeGreaterThan(h.actualValue);
+  });
+
+  it("never offers a player Jack drafted after ESPN's market had him gone (Tatum, Dec 17)", () => {
+    // Jack took the 45-point C (2) first. ADP 1.5: gone by pick 4 and 5. With ADP 12 he'd last.
+    const withAdp = (adp: number | null, rank: number | null = null) =>
+      new Map(
+        [...players].map(([id, x]) => [
+          id,
+          id === 2
+            ? ({
+                ...x,
+                market: {
+                  adp,
+                  espnRank: rank,
+                  auctionAvg: null,
+                  espnAuction: null,
+                  seasonRank: null,
+                },
+              } as RosterPlayer)
+            : x,
+        ]),
+      );
+    const run = (ps: Map<number, RosterPlayer>) =>
+      hindsightDraft(
+        order,
+        1,
+        ps,
+        ctx,
+        soFar,
+        (x) => soFar(x) + x.season!.avg! * 20,
+      )!.hindsight.map((x) => x.playerId);
+    expect(run(withAdp(1.5))).toEqual([1, 5, 6]);
+    expect(run(withAdp(12))).toEqual([1, 5, 2]);
+    // No ADP: ESPN's preseason rank (the board) decides.
+    expect(run(withAdp(null, 2))).toEqual([1, 5, 6]);
+  });
+
+  it("decides availability by the market only after Jack's own pick", () => {
+    const m = {
+      market: { adp: 3, espnRank: null, auctionAvg: null, espnAuction: null, seasonRank: null },
+    };
+    expect(goneByMarket(m, 10, 10)).toBe(false); // his own pick
+    expect(goneByMarket(m, 10, 16)).toBe(true); // ADP 3: long gone
+    expect(goneByMarket({ market: undefined }, 10, 16)).toBe(true); // no data: only up to his pick
+    expect(goneByMarket(m, undefined, 40)).toBe(false); // not Jack's: others' picks decide
   });
 
   it("returns nothing for a team that didn't draft", () => {

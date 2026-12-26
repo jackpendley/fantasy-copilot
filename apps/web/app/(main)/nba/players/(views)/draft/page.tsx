@@ -5,16 +5,10 @@
 import Link from "next/link";
 import { Callout, SectionTitle } from "@/components/fc/bits";
 import { InfoNote } from "@/components/fc/info-note";
-import {
-  DRAFT_FILTERS,
-  DRAFT_SORTS,
-  DraftTable,
-  type DraftFilter,
-  type DraftSort,
-  type DraftTableRow,
-} from "@/components/fc/draft-table";
+import { DraftTable, type DraftTableRow } from "@/components/fc/draft-table";
 import { PlayerCardButton } from "@/components/fc/player-card";
 import { ErrorNotice, SetupNotice } from "@/components/setup-notice";
+import { DRAFT_FILTERS, DRAFT_SORTS, type DraftFilter, type DraftSort } from "@/lib/draft-table";
 import { SetupError } from "@/lib/env";
 import { fmtDayTime, fmtPts } from "@/lib/format";
 import { MIN_GAMES_JUDGED } from "@/lib/nba/draft-review";
@@ -29,10 +23,10 @@ export default async function DraftPage({
   searchParams: Promise<{ sort?: string; show?: string }>;
 }) {
   const params = await searchParams;
-  const sort = (DRAFT_SORTS as string[]).includes(params.sort ?? "")
+  const sort = (DRAFT_SORTS as readonly string[]).includes(params.sort ?? "")
     ? (params.sort as DraftSort)
     : "ours";
-  const show = (DRAFT_FILTERS as string[]).includes(params.show ?? "")
+  const show = (DRAFT_FILTERS as readonly string[]).includes(params.show ?? "")
     ? (params.show as DraftFilter)
     : "top";
   let v;

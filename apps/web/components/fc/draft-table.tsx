@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { PlayerCardButton } from "@/components/fc/player-card";
 import { fmtPts } from "@/lib/display";
+import { DRAFT_FILTERS, type DraftFilter, type DraftSort } from "@/lib/draft-table";
 import { cn } from "@/lib/utils";
 
 /** One row, as the page sends it (only what the table shows). */
@@ -27,7 +28,7 @@ export interface DraftTableRow {
   redraftRank: number;
 }
 
-const SORTS = {
+const SORTS: Record<DraftSort, { key: (r: DraftTableRow) => number; asc: boolean }> = {
   ours: { key: (r: DraftTableRow) => r.oursRank ?? Infinity, asc: true },
   pick: { key: (r: DraftTableRow) => r.pick ?? Infinity, asc: true },
   actual: { key: (r: DraftTableRow) => r.actual ?? -Infinity, asc: false },
@@ -37,13 +38,9 @@ const SORTS = {
     asc: false,
   },
   redraft: { key: (r: DraftTableRow) => r.redraftRank, asc: true },
-} as const;
-export type DraftSort = keyof typeof SORTS;
-export const DRAFT_SORTS = Object.keys(SORTS) as DraftSort[];
+};
 
-const FILTERS = { top: "Top 150", mine: "Your picks", all: "All" } as const;
-export type DraftFilter = keyof typeof FILTERS;
-export const DRAFT_FILTERS = Object.keys(FILTERS) as DraftFilter[];
+const FILTERS: Record<DraftFilter, string> = { top: "Top 150", mine: "Your picks", all: "All" };
 
 const COLUMNS: [DraftSort | null, string][] = [
   ["ours", "Ours"],

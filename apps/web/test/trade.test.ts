@@ -268,9 +268,25 @@ describe("teamValue with injuries", () => {
     // Unprotected, the third center (3) goes (test above). Protected, the next cheapest does:
     // from day 5 the 28-point center sits behind 35 and 30, so losing him costs nothing.
     expect(teamValue(roster, ctxIR, new Set([3])).activations[0]!.drop?.id).toBe(2);
-    // Everyone protected: someone still goes, so the roster never grows (ADR-032).
+    // Everyone but the returning player protected: he's the one who can go (ADR-080).
     const all = new Set(mine.map((x) => x.id));
-    expect(teamValue(roster, ctxIR, all).activations[0]!.drop?.id).toBe(3);
+    expect(teamValue(roster, ctxIR, all).activations[0]!.drop?.id).toBe(9);
+    // Everyone protected: someone still goes, so the roster never grows (ADR-032).
+    expect(teamValue(roster, ctxIR, new Set([...all, 9])).activations[0]!.drop?.id).toBe(3);
+  });
+
+  it("drops the returning player himself when the lineup would miss him least (ADR-080)", () => {
+    // A 5-point center behind three better ones never starts.
+    const ctxIR = valueContext(
+      games,
+      { ...SLOTS, IR: 1 },
+      1,
+      10,
+      1,
+      new Map([[9, { outUntil: 5 }]]),
+    );
+    const v = teamValue([...mine, { ...p(9, "C", 5), slot: "IR" }], ctxIR);
+    expect(v.activations.map((a) => [a.player.id, a.drop?.id])).toEqual([[9, 9]]);
   });
 
   it("a player who never returns this season needs no roster spot", () => {

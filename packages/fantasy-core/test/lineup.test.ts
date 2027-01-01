@@ -129,6 +129,37 @@ describe("optimizeLineup", () => {
     expect(res.points).toBe(35);
   });
 
+  // Jan 1, 2027: 12 active, a healed guard in the IR slot and no one else allowed there.
+  // Synthetic players, not real data.
+  const fullRoster = (extra: Partial<LineupPlayer> = {}): LineupPlayer[] => [
+    ...Array.from({ length: 12 }, (_, i) => ({
+      id: i + 1,
+      eligible: ["C"] as Position[],
+      value: 0,
+      currentSlot: "BE",
+      ...(i === 0 ? extra : {}),
+    })),
+    { id: 99, eligible: ["PG", "SG"] as Position[], value: 20, currentSlot: "IR" },
+  ];
+
+  it("keeps a healed player on IR when every active spot is taken (ADR-080)", () => {
+    const res = optimizeLineup(fullRoster(), LEAGUE);
+    expect(res.slotOf.get(99)).toBe("IR");
+    expect([...res.slotOf.values()].filter((s) => s !== "IR")).toHaveLength(12);
+  });
+
+  it("activates him when a teammate allowed on IR can take the slot", () => {
+    const res = optimizeLineup(fullRoster({ irEligible: true }), LEAGUE);
+    expect(res.slotOf.get(1)).toBe("IR");
+    expect(res.slotOf.get(99)).not.toBe("IR");
+    expect(res.points).toBe(20);
+  });
+
+  it("activates him into an open roster spot", () => {
+    const res = optimizeLineup(fullRoster().slice(1), LEAGUE);
+    expect(res.slotOf.get(99)).not.toBe("IR");
+  });
+
   it("lets only IR-eligible players use the IR slot", () => {
     const roster: LineupPlayer[] = [
       { id: 1, eligible: ["SF"], value: 0, currentSlot: "IR" }, // healed: must leave IR

@@ -453,7 +453,7 @@ export async function loadPlayerCard(
   const mine = !owner || owner.id === data.ahead.me.id;
   const value = teamValue(roster, ctx, mine ? prefs.noDrop : undefined);
   const usage = value.usage.get(id) ?? null;
-  const cutBy = value.activations.find((a) => a.drop?.id === id) ?? null;
+  const cutBy = value.activations.find((a) => a.drop?.id === id && a.player.id !== id) ?? null;
   const market = marketContext([...pool.map((e) => e.player)], draftPicks);
 
   return {

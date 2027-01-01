@@ -49,14 +49,17 @@ import {
   type DeepView,
   type LiveJob,
   type SettledResult,
+  type ShownSim,
   type ShownState,
 } from "./move-shown";
+import { cutsToCheck, ilReturnPlan, type ReturnPlan } from "./il-plan";
 import { buildOutlookInput } from "./outlook";
 import { outlookSetup, type OutlookTeam } from "./outlook-run";
 import {
   TRADE_MOVES,
   buildAskedMoves,
   buildSimMoves,
+  cutKey,
   groupsOf,
   hasChunksLeft,
   pickGroup,
@@ -289,6 +292,7 @@ export function simBuildOf(
     teams: data.teams.map((t) => ({ id: t.id, roster: t.roster })),
     ideas: o.ideas,
     asked: o.asked,
+    cuts: cutsToCheck(ilReturnPlan(data.me, data, setup.fromDay, w.inputs.noDrop, true)),
   };
   return { build, base };
 }
@@ -1214,6 +1218,25 @@ export async function bestChecksByAdd(
 export async function deepChecksFor(keys: string[], rosterNow: string): Promise<DeepView> {
   const [job, last] = await Promise.all([liveJob(false, { keys }), settledResults(keys)]);
   return deepView(keys, job, last, rosterNow);
+}
+
+/**
+ * The title odds of an IR return's other cuts (ADR-080), by the cut player's id: each against
+ * the planned cut. Empty when no one on IR can play now, or before a job has checked them.
+ */
+export async function cutChecks(
+  plan: ReturnPlan[],
+  data: Pick<Awaited<ReturnType<typeof outlookSetup>>["data"], "injuries"> & {
+    ahead: { me: { roster: Parameters<typeof rosterKeyOf>[0] } };
+  },
+): Promise<Map<number, ShownSim>> {
+  const cuts = cutsToCheck(plan);
+  if (!cuts.length || !dbConfigured()) return new Map();
+  const { sims } = await deepChecksFor(
+    cuts.map(cutKey),
+    rosterKeyOf(data.ahead.me.roster, data.injuries),
+  );
+  return new Map(cuts.flatMap((c) => (sims[cutKey(c)] ? [[c.drop, sims[cutKey(c)]!]] : [])));
 }
 
 /** Moves' last settled results, by key. */

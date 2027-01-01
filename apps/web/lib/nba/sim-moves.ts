@@ -415,6 +415,53 @@ export function buildTradeMoves(
   return out;
 }
 
+/** A way to make room for an IR return (lib/nba/il-plan.ts cutOptions), by player ids. */
+export interface CutSpec {
+  back: number;
+  drop: number;
+}
+
+/** A cut's key among the moves: who comes off IR, and who goes. */
+export const cutKey = (c: CutSpec) => `cut:${c.back}:${c.drop}`;
+
+/**
+ * Each cut as a WireMove (ADR-080): the player off IR and on the active roster now, the cut one
+ * in the free-agent pool. The base season makes the planned cut itself, so each is measured
+ * against the plan.
+ */
+export function buildCutMoves(a: MoveBuildArgs, cuts: CutSpec[]): WireMove[] {
+  if (!cuts.length) return [];
+  const ctx = valueContext(
+    a.games,
+    a.slotCounts,
+    a.fromDay,
+    LAST_SCORING_PERIOD,
+    a.regularWeeks,
+    a.injured,
+  );
+  const pool = simFreeAgents(a.freeAgents, a.injured);
+  const inBase = new Set(a.base.freeAgents.map((p) => p.id));
+  return cuts.flatMap((c) => {
+    const drop = a.roster.find((p) => p.id === c.drop);
+    if (!drop || !a.roster.some((p) => p.id === c.back)) return [];
+    const roster = a.roster
+      .filter((p) => p !== drop)
+      .map((p) => (p.id === c.back ? { ...p, slot: "BE" } : p));
+    const next = [...pool, ...simFreeAgents([drop], a.injured)]
+      .sort((x, y) => y.fppg - x.fppg)
+      .slice(0, SIM_FREE_AGENTS);
+    const nextIds = new Set(next.map((p) => p.id));
+    return [
+      {
+        key: cutKey(c),
+        teams: [{ id: a.teamId, ...simRoster(roster, ctx, a.injured, a.noDrop) }],
+        faOut: [...inBase].filter((id) => !nextIds.has(id)),
+        faIn: next.filter((p) => !inBase.has(p.id)),
+      },
+    ];
+  });
+}
+
 /** Everything a simulation job's moves are built from (the worker's sim-build task input). */
 export interface SimBuildInput extends Omit<MoveBuildArgs, "injured"> {
   /** The add-and-drop analysis' inputs (lib/nba/waivers-view.ts). */
@@ -433,6 +480,8 @@ export interface SimBuildInput extends Omit<MoveBuildArgs, "injured"> {
    * (ADR-060), the rest go with the trade ideas.
    */
   asked?: { top: TradeSpec[]; rest: TradeSpec[] };
+  /** Cuts to compare for a player who can come off IR now (top tier). */
+  cuts?: CutSpec[];
 }
 
 /**
@@ -472,6 +521,8 @@ export function buildSimMoves(i: SimBuildInput): {
   const withTeams = { ...args, teams: i.teams };
   // Asked-for trades join the top tier, after the waiver moves in it.
   const askedTop = buildTradeMoves(withTeams, i.asked?.top ?? []);
+  // So do the cuts for a player who can come off IR now: a decision he faces today.
+  const cuts = buildCutMoves(args, i.cuts ?? []);
   const seen = new Set(askedTop.map((m) => m.key));
   const trades = buildTradeMoves(withTeams, [...(i.asked?.rest ?? []), ...i.ideas]).filter(
     (m) => !seen.has(m.key) && seen.add(m.key),
@@ -480,13 +531,14 @@ export function buildSimMoves(i: SimBuildInput): {
     moves: [
       ...waiver.slice(0, top),
       ...askedTop,
+      ...cuts,
       ...waiver.slice(top, others),
       ...trades,
       ...waiver.slice(others),
     ],
-    leading: leading + askedTop.length,
-    top: top + askedTop.length,
-    others: others + askedTop.length,
+    leading: leading + askedTop.length + cuts.length,
+    top: top + askedTop.length + cuts.length,
+    others: others + askedTop.length + cuts.length,
   };
 }
 

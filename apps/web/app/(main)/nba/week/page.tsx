@@ -5,6 +5,7 @@ import { MatchupDays, type MatchupDay } from "@/components/fc/matchup-days";
 import { PendingMovesNote } from "@/components/fc/pending-moves";
 import { IlPlanNote } from "@/components/fc/il-plan-note";
 import { ilReturnPlan } from "@/lib/nba/il-plan";
+import { cutChecks } from "@/lib/nba/sim-jobs";
 import { loadPrefs } from "@/lib/nba/prefs";
 import { LiveRefresh } from "@/components/live-refresh";
 import { minimalOn } from "@/lib/cpu-saver";
@@ -60,7 +61,7 @@ import { SetupError } from "@/lib/env";
 import { fmtPts, fmtTip } from "@/lib/format";
 import { bestPerGame } from "@/lib/nba/best";
 import { asTeam, leagueMatchups, matchupView, type LeagueMatchup } from "@/lib/nba/matchup";
-import { winChanceLabel } from "@/lib/nba/week";
+import { placesOn, winChanceLabel } from "@/lib/nba/week";
 import { factorOn } from "@/lib/nba/context";
 import { cn } from "@/lib/utils";
 import { PRO_TEAM_BY_ID, type FantasyTeam, type RosterPlayer } from "@fantasy-copilot/espn";
@@ -441,7 +442,12 @@ export default async function WeekPage({
     oppPending,
     myWeekRoster,
     oppWeekRoster,
+    myPlan,
+    oppPlan,
   } = matchupView(data, sp, perGame, mp, noDrop);
+  const ilPlan =
+    mode === "past" ? [] : ilReturnPlan({ roster: myWeekRoster }, data, sp, noDrop, mineIsJack);
+  const cutSims = mineIsJack ? await cutChecks(ilPlan, data).catch(() => undefined) : undefined;
   const weekMatchups = leagueMatchups(league, sp, mp, perGame);
   const names = new Map(league.teams.map((t) => [t.id, t.name]));
   const matchup = data.matchups.find(
@@ -611,11 +617,23 @@ export default async function WeekPage({
     // A later week shows only who's ruled out: today's day-to-day tags don't reach it.
     const statusAhead = (p: Parameters<typeof perGameProjection>[0]) =>
       outThatDay(p) ? "OUT" : out.has(p.id) || mode === "later" ? "ACTIVE" : statusFor(p);
-    const ahead = (roster: typeof data.me.roster, slotOf: Map<number, string> | undefined) =>
-      cellsAhead(roster, slotOf, data.games, day, projAhead, statusAhead, slots);
+    // The roster as the projection has it that day (IR returns planned): a returning player is
+    // off IR, and whoever he replaces is gone, not on the bench (ADR-080).
+    const ahead = (
+      roster: typeof data.me.roster,
+      plan: typeof myPlan,
+      slotOf: Map<number, string> | undefined,
+    ) => {
+      const placeOf = placesOn(plan, sp);
+      const then = roster.flatMap((p) => {
+        const place = placeOf(p, day);
+        return place === "cut" ? [] : [{ ...p, slot: place === "IR" ? "IR" : "BE" }];
+      });
+      return cellsAhead(then, slotOf, data.games, day, projAhead, statusAhead, slots);
+    };
     return [
-      ahead(data.ahead.me.roster, mine.slotsByDay.get(day)),
-      oppAhead && theirs ? ahead(oppAhead.roster, theirs.slotsByDay.get(day)) : [],
+      ahead(data.ahead.me.roster, myPlan, mine.slotsByDay.get(day)),
+      oppAhead && theirs ? ahead(oppAhead.roster, oppPlan, theirs.slotsByDay.get(day)) : [],
     ];
   };
   const dayBoards: MatchupDay[] = days.map((d) => {
@@ -822,10 +840,7 @@ export default async function WeekPage({
 
       {/* The IR returns the projection assumes: a cut or a move to IL, never an extra player. */}
       {mode !== "past" && (
-        <IlPlanNote
-          plan={ilReturnPlan({ roster: myWeekRoster }, data, sp, noDrop)}
-          who={mineIsJack ? "you'd" : "they'd"}
-        />
+        <IlPlanNote plan={ilPlan} sims={cutSims} who={mineIsJack ? "you'd" : "they'd"} />
       )}
       {mode !== "past" && oppWeekRoster && (
         <IlPlanNote

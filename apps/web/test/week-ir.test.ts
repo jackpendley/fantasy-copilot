@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { LeagueSettings, ProGame, RosterPlayer } from "@fantasy-copilot/espn";
 import type { InjuryReport } from "@fantasy-copilot/nba-data";
 import { dateForScoringPeriod } from "@/lib/nba/calendar";
-import { rosterPlan } from "@/lib/nba/il-plan";
-import { projectTeamWeek } from "@/lib/nba/week";
+import { cutOptions, describeReturn, ilReturnPlan, rosterPlan } from "@/lib/nba/il-plan";
+import { buildDayBoard } from "@/lib/nba/day";
+import { placesOn, projectTeamWeek } from "@/lib/nba/week";
 
 // IR returns in the Matchup projection (ADR-079). Synthetic league, not real data: four active
 // spots (PG, C, UTIL, BE) and one IR slot; every pro team plays every day of a 6-day week.
@@ -102,5 +103,76 @@ describe("IR returns in the week projection (ADR-079)", () => {
     const plan = rosterPlan(roster, { ...data, injuries: [out(9, 1)] }, 2);
     expect(plan.map((a) => [a.player.id, a.day])).toEqual([[9, 3]]);
     expect(plan[0]!.drop).not.toBeNull();
+  });
+});
+
+describe("an IR player who can already play (ADR-080)", () => {
+  // A full active roster; the guard on IR is Day-To-Day, so no longer allowed there.
+  const active = [p(1, "C", 30), p(2, "C", 28), p(3, "C", 26), p(4, "PG", 10)];
+  const ready = p(9, "PG", 25, { slot: "IR", injuryStatus: "DAY_TO_DAY" });
+  const roster = [...active, ready];
+  const data = { games, settings, injuries: [] };
+  const plan = rosterPlan(roster, data, 1);
+
+  it("shows the cut his activation needs (it was made silently before)", () => {
+    const shown = ilReturnPlan({ roster }, data, 1, undefined, true);
+    expect(shown).toHaveLength(1);
+    expect(shown[0]!.absence).toBeNull();
+    expect(shown[0]!.drop).not.toBeNull();
+    expect(describeReturn(shown[0]!)).toMatch(/^PG9 \(IL, can play now\): you'd drop /);
+  });
+
+  it("keeps him on IR in today's lineup until someone is cut", () => {
+    const board = buildDayBoard({
+      roster,
+      slotCounts: SLOTS,
+      games: games.filter((g) => g.scoringPeriodId === 1).map((g) => ({ ...g, date: 1e13 })),
+      scoreboard: [],
+      injuries: [],
+      now: new Date(0),
+    });
+    expect(board.rows.find((r) => r.player.id === 9)!.recommendedSlot).toBe("IR");
+    expect(board.moves.some((m) => m.playerId === 9)).toBe(false);
+  });
+
+  it("counts him from tomorrow, with the cut player gone that day rather than benched", () => {
+    const cut = plan[0]!.drop!;
+    const w = projectTeamWeek(roster, { ...week, injuries: [] }, plan);
+    expect(counted(w)).toEqual([4, 4, 4, 4, 4, 4]);
+    expect(w.gamesByDay.get(1)!.has(9)).toBe(false);
+    expect(w.gamesByDay.get(2)!.has(9)).toBe(true);
+    expect(w.gamesByDay.get(2)!.has(cut.id)).toBe(false);
+    const placeOf = placesOn(plan, 1);
+    expect([placeOf(ready, 1), placeOf(ready, 2)]).toEqual(["IR", "active"]);
+    expect([placeOf(cut, 1), placeOf(cut, 2)]).toEqual(["active", "cut"]);
+  });
+
+  it("cuts a surplus center over a weaker player the lineup needs at his position", () => {
+    // PG, C, UTIL start. The guard on IR is out of the picture: a wing returns, and the only
+    // guard (10 points) is worth more than the third center (26), who'd never start.
+    const wing = p(9, "SF", 27, { slot: "IR", injuryStatus: "ACTIVE" });
+    const r = rosterPlan([...active, wing], data, 1)[0]!;
+    expect(r.drop!.id).not.toBe(4);
+    const options = cutOptions(r, [...active, wing], data, 1);
+    expect(options[0]!.planned).toBe(true);
+    // Without the guard a slot stays empty every night.
+    const guard = options.find((o) => o.player.id === 4);
+    if (guard) expect(guard.starts).toBeLessThan(options[0]!.starts);
+  });
+
+  it("lists a Never drop player only when he'd cost less than the planned cut", () => {
+    // The two who'd sit behind the starters (3 and 4) are protected: a starter has to go.
+    const keep = new Set([3, 4]);
+    const r = rosterPlan(roster, data, 1, keep)[0]!;
+    const options = cutOptions(r, roster, data, 1, keep);
+    expect(keep.has(r.drop!.id)).toBe(false);
+    expect(options.slice(0, 2).map((o) => [o.player.id, o.kept])).toEqual([
+      [3, true],
+      [4, true],
+    ]);
+    expect(options[2]!.planned).toBe(true);
+    // Unprotected, the plan is the cheapest and no one on the list costs less.
+    const free = cutOptions(plan[0]!, roster, data, 1);
+    expect(free[0]!.planned).toBe(true);
   });
 });

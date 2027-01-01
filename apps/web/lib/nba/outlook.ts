@@ -93,9 +93,13 @@ export function simRoster(
   const irCut = reserve
     ? teamValue(roster, ctx, keep).activations.find((x) => x.player.id === reserve.id)?.drop?.id
     : undefined;
+  // Not worth a spot himself (ADR-080): he never comes off IR, so he never plays.
+  const stays = reserve != null && irCut === reserve.id;
   return {
-    roster: roster.map((p) => toSimPlayer(p, injured?.get(p.id)?.outUntil)),
-    ...(irCut != null ? { irCut } : {}),
+    roster: roster
+      .filter((p) => !(stays && p === reserve))
+      .map((p) => toSimPlayer(p, injured?.get(p.id)?.outUntil)),
+    ...(!stays && irCut != null ? { irCut } : {}),
   };
 }
 

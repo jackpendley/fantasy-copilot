@@ -356,7 +356,7 @@ export function beats(a: Rated, b: Rated, h2h?: HeadToHead): boolean {
 
 /** The add a waiver move's key is for (moveKey: add:drop:il); null for a trade. */
 export const addOf = (key: string): string | null =>
-  key.startsWith("trade:") ? null : key.split(":")[0]!;
+  key.startsWith("trade:") || key.startsWith("cut:") ? null : key.split(":")[0]!;
 
 /**
  * The drop an add's card opens on (Jack, Nov 16): the most title odds, unless another drop is

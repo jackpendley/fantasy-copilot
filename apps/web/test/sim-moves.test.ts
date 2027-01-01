@@ -3,9 +3,10 @@ import type { FantasyTeam, Matchup, ProGame, RosterPlayer } from "@fantasy-copil
 import { applyMove, toWire } from "@fantasy-copilot/fantasy-core";
 import { buildOutlookInput } from "@/lib/nba/outlook";
 import { applyTrade, valueContext } from "@/lib/nba/trade";
-import { DECISION_TIER, REST_TIER, TOP_TIER } from "@/lib/nba/deep-check";
+import { DECISION_TIER, REST_TIER, TOP_TIER, addOf } from "@/lib/nba/deep-check";
 import {
   buildAskedMoves,
+  buildCutMoves,
   buildTradeMoves,
   buildWireMoves,
   groupsOf,
@@ -200,6 +201,51 @@ describe("moves built as patches on the base season", () => {
     const ilTeam = me(applyMove(wire, 1, il!));
     expect(ilTeam).not.toHaveProperty("next");
     expect(ilTeam.roster.find((x) => x.id === 902)!.outUntil).toBe(4);
+  });
+});
+
+describe("cuts for a player who can come off IR (ADR-080)", () => {
+  it("equal the season rebuilt with the cut made", () => {
+    // Nobody is hurt: the center on IR can play now.
+    const base = buildOutlookInput({ ...args, teams, freeAgents });
+    const wire = toWire(base.input);
+    const moves = buildCutMoves(
+      {
+        base: wire,
+        teamId: 1,
+        roster: mine,
+        freeAgents,
+        games,
+        slotCounts: SLOTS,
+        fromDay: 1,
+        regularWeeks: 2,
+        injured: new Map(),
+      },
+      [
+        { back: 19, drop: mine[4]!.id },
+        { back: 19, drop: mine[1]!.id },
+        // Gone from the roster since: skipped.
+        { back: 19, drop: 12345 },
+      ],
+    );
+    expect(moves.map((m) => m.key)).toEqual([`cut:19:${mine[4]!.id}`, `cut:19:${mine[1]!.id}`]);
+    for (const [i, drop] of [mine[4]!, mine[1]!].entries()) {
+      const after = mine.filter((x) => x !== drop).map((x) => ({ ...x, slot: "BE" }));
+      const full = buildOutlookInput({
+        ...args,
+        teams: teams.map((t) => (t.id === 1 ? { ...t, roster: after } : t)),
+        freeAgents: [...freeAgents, drop],
+      });
+      const patched = applyMove(wire, 1, moves[i]!);
+      expect(patched.teams).toEqual(toWire(full.input).teams);
+      const ids = (xs: { id: number }[]) => xs.map((x) => x.id).sort();
+      expect(ids(patched.freeAgents)).toEqual(ids(full.input.freeAgents));
+    }
+  });
+
+  it("aren't compared with the waiver adds", () => {
+    expect(addOf("cut:19:14")).toBeNull();
+    expect(addOf("901:14:")).toBe("901");
   });
 });
 

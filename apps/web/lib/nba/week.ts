@@ -84,33 +84,45 @@ export function playChance(status: string, daysAhead: number): number {
 /** IR returns as the season value plans them: who comes back when, and whom it cuts or moves to IR. */
 export type RosterPlan = Pick<Activation, "player" | "day" | "drop" | "toIR">[];
 
+/** Where a player is on a day ahead: on the active roster, in the IR slot, or cut. */
+export type Place = "active" | "IR" | "cut";
+
 /**
- * `plan`: the roster's IR returns (`teamValue(...).activations`, ADR-079). A player in the IR
- * slot counts only from the day the plan activates him (never without one); the player his
- * return cuts, only until the day before; a teammate moved to the IR slot, not from that day
- * until his own return. The roster never holds more than it can.
+ * Where the plan (`teamValue(...).activations`, ADR-079) has each player on each day. A player
+ * in the IR slot is active only from the day the plan activates him (never without one); the
+ * player his return cuts is gone from that day; a teammate moved to the IR slot is there from
+ * that day until his own return. `asOf`: today. A return the manager hasn't made yet can't
+ * count today (today's lineup is set from the roster as it stands), so the earliest is tomorrow
+ * (ADR-080).
  */
+export function placesOn(plan: RosterPlan, asOf: number) {
+  const on = (day: number) => Math.max(day, asOf + 1);
+  const activated = new Map(plan.map((a) => [a.player.id, on(a.day)]));
+  const cut = new Map(plan.flatMap((a) => (a.drop ? [[a.drop.id, on(a.day)] as const] : [])));
+  const toIR = new Map(plan.flatMap((a) => (a.toIR ? [[a.toIR.id, on(a.day)] as const] : [])));
+  return (p: Pick<RosterPlayer, "id" | "slot">, sp: number): Place => {
+    const back = activated.get(p.id) ?? Infinity;
+    if (sp >= (cut.get(p.id) ?? Infinity)) return "cut";
+    if (p.slot === "IR" && sp < back) return "IR";
+    const moved = toIR.get(p.id);
+    return moved == null || sp < moved || sp >= back ? "active" : "IR";
+  };
+}
+
+/** `plan`: the roster's IR returns (placesOn). The roster never holds more than it can. */
 export function projectTeamWeek(
   roster: RosterPlayer[],
   input: WeekInputs,
   plan: RosterPlan = [],
 ): TeamWeek {
   const injuries = new Map(input.injuries.map((i) => [i.playerId, i.status]));
-  const activatedOn = new Map(plan.map((a) => [a.player.id, a.day]));
-  const cutOn = new Map(plan.flatMap((a) => (a.drop ? [[a.drop.id, a.day] as const] : [])));
-  const toIROn = new Map(plan.flatMap((a) => (a.toIR ? [[a.toIR.id, a.day] as const] : [])));
-  const onRoster = (p: RosterPlayer, sp: number) => {
-    const back = activatedOn.get(p.id) ?? Infinity;
-    if (p.slot === "IR" && sp < back) return false;
-    if (sp >= (cutOn.get(p.id) ?? Infinity)) return false;
-    const moved = toIROn.get(p.id);
-    return moved == null || sp < moved || sp >= back;
-  };
   const startsByDay = new Map<number, Set<number>>();
   const slotsByDay = new Map<number, Map<number, string>>();
   const gamesByDay = new Map<number, Set<number>>();
   const projectedByDay = new Map<number, number>();
   const asOf = input.asOf ?? input.fromPeriod;
+  const placeOf = placesOn(plan, asOf);
+  const onRoster = (p: RosterPlayer, sp: number) => placeOf(p, sp) === "active";
   const fppg = new Map(roster.map((p) => [p.id, perGameProjection(p, asOf).fppg]));
   // A fill-in's projection drops from the day the regular he replaced returns (ADR-064).
   const fppgOn = (p: RosterPlayer, sp: number) => {

@@ -2569,3 +2569,76 @@ Chosen: C with r = 0. Regular-season points don't count, and week 20 counts as o
 - **With all 11 partners** (the page's own list, after the decision): 6.99 → 10.23. No idea is on both lists.
 - **Tested range:** teams with playoff odds of 93% and up. Below 90%, or without an outlook, the app keeps rule A.
 - **Why regular-season points add so little:** trades change a season's wins only slightly, while the last two weeks decide the title directly. This is the simulator's view: it takes the March and April schedule and today's projections as they stand.
+
+## Pre-registration: pickups and IL-return cuts by the weeks that decide the title (2027-01-02, before any run)
+
+**Question:** trade ideas now count the playoff weeks a team will likely play (ADR-081). Pickups and the cut an IL return needs still count all three playoff weeks double. Does the same rule order them closer to their simulated title odds?
+
+**Already seen:** the live check of one return (Tatum, Jan 2). Cutting Nembhard gains 0.27 ± 0.16 title points over the cut the current rule plans. That return is left out of the test.
+
+**Score for the rest of the season:** S(r, q) = 2 × (r × regular + q × week 20 + week 21 + week 22), points after this week. The current rule is r = 0.5, q = 1. ADR-081 is r = 0, q = 1 − (bye odds ÷ playoff odds).
+
+**Pickups:** score = u × (change in this week's win chance) + wins per point × S.
+
+- **A, the current rule:** u = 1, r = 0.5, q = 1.
+- **B:** u = 1, r = 0.5, q from the odds.
+- **C:** u = 2r, q from the odds, r from {0, 0.05, 0.1, 0.2, 0.3}. This week counts as much as any other regular-season week.
+- **D:** u = 1, q from the odds, r from the same list. This week always counts in full.
+
+**Cuts:** A against the ADR-081 rule as it is. Nothing is tuned.
+
+**Truth:** the change in the team's title odds over 10,000 paired seasons with 10 playoff replays each (`runChunk`, the live setup). One frozen snapshot of the league.
+
+**Pickups tested:** every add the Moves page evaluates, each with its three best drops under A, B, and C with r = 0. Adds are split at random in two halves.
+
+- **Tuning:** 60 random moves for Jack from the first half, and 40 for the team with bye odds nearest 50%.
+- **Held out, different seasons:** 80 random moves for Jack from the second half, and 40 for the team with bye odds nearest 25%.
+- **Choosing:** the highest mean Spearman correlation over the two tuning sets. A rule with more to set is chosen only if it's at least 0.03 better (order of simplicity: B, C, D).
+
+**Cuts tested:** made-up IL returns on real rosters. A random player from the team's best eight is on IL and back in 0, 7 or 21 days; if that leaves the active roster short, one of the ten best free agents fills it. The cuts compared are the four cheapest under each rule. 10 returns for Jack and 8 for the team with bye odds nearest 25%, all held out.
+
+**Pickups ship if, in one held-out evaluation, the chosen rule:**
+
+1. correlates better than A on Jack's moves, with the whole 95% bootstrap interval of the difference above 0;
+2. is not worse than A on the other team's moves (point estimate);
+3. lists better adds: the best 8 held-out adds under it, each with its best drop, gain more title odds on average than A's best 8.
+
+**The cut rule ships if:**
+
+1. the cuts it picks give more title odds on average than A's picks, and the 95% bootstrap interval over returns stays above −0.1 points;
+2. its mean correlation within a return, over all returns, is higher than A's.
+
+**Limits:** the truth is our simulator. The moves are small (most change the title odds by less than 2 points), so single moves are noisy. Made-up returns are synthetic, and are used only for this test.
+
+### Result (2027-01-02): cuts pass and ship pending Jack's approval; pickups stopped at tuning
+
+The pre-registration was committed (e498fff) before any run. Harness: `scripts/backtest-move-rank.ts`.
+
+**Cuts** (one held-out evaluation, 18 made-up returns):
+
+| Check                                                  | A     | New       | Difference            |
+| ------------------------------------------------------ | ----- | --------- | --------------------- |
+| 1. Title odds of the cut picked (points, new − A)      |       |           | +0.010 [0.000, 0.026] |
+| 2. Mean correlation with title odds, within a return   | 0.089 | **0.333** | +0.244                |
+| Jack's 10 returns: correlation                         | 0.120 | **0.890** | +0.770                |
+| The other team's 8 returns (27% bye odds): correlation | 0.050 | −0.362    | −0.412                |
+
+- **The gain is small.** The two rules pick the same cut in 15 of 18 returns. In the other 3, all Jack's, the new pick is ahead by 0.02 to 0.13 points.
+- **What it fixes is the order:** which cuts sit next to the best one, and so which get simulated.
+- **Jack's returns aren't independent:** the same four or five cuts come up in all ten, so 0.89 says less than ten separate cases would.
+- **The other team is a caution:** its cuts are nearly even (most within 0.3 points), and the same player goes under both rules, but the new order of the rest is worse. The rule is applied to Jack's roster only.
+
+**Pickups: no rule chosen, and the held-out moves were not evaluated.** Tuning (Spearman with simulated title odds):
+
+| Ranking                  | Jack  | Team with 51% bye odds | Mean   |
+| ------------------------ | ----- | ---------------------- | ------ |
+| A, the current rule      | 0.201 | −0.442                 | −0.121 |
+| B                        | 0.216 | −0.428                 | −0.106 |
+| C and D, best (r = 0.05) | 0.353 | −0.464                 | −0.056 |
+
+No rule orders pickups usefully, so picking the least bad would mean nothing. The tuning moves show why:
+
+- **Most are not real moves that day.** Both teams had a player ready to come off IL, so most adds would be cut for him at once: the quick score gives dozens of them the same value, and their simulated effects are noise (under 0.5 points).
+- **Ruled-out adds disagree.** The quick score treats stashing one as free; the simulation has it costing 1 to 6 title points. Which is right has to be settled first.
+
+A new test needs its own pre-registration, and new moves.

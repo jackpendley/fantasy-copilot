@@ -7,7 +7,14 @@ import type { FantasyTeam, LeagueSettings, ProGame, RosterPlayer } from "@fantas
 import type { InjuryReport } from "@fantasy-copilot/nba-data";
 import { absences, returnDay, type Absence } from "./availability";
 import { LAST_SCORING_PERIOD } from "./calendar";
-import { teamValue, valueContext, weighted, type Activation, type ValueContext } from "./trade";
+import {
+  compareLost,
+  teamValue,
+  valueContext,
+  type Activation,
+  type RankWeights,
+  type ValueContext,
+} from "./trade";
 
 export interface ReturnPlan extends Activation {
   /** Why he's still away; null once he's able to play (ESPN no longer lists him Out). */
@@ -23,19 +30,34 @@ export interface LineupTotals {
   starts: number;
   regular: number;
   playoffs: number;
+  /** The part of `playoffs` in the first playoff week, which a bye skips. */
+  round1: number;
 }
 
-type PlanData = { games: ProGame[]; settings: LeagueSettings; injuries: InjuryReport[] };
+type PlanData = {
+  games: ProGame[];
+  settings: LeagueSettings;
+  injuries: InjuryReport[];
+  /** What each week counts for Jack (storedRank): his cuts only. */
+  rank?: RankWeights;
+};
 
-const contextFrom = (roster: RosterPlayer[], data: PlanData, today: number, from = today) =>
-  valueContext(
+const contextFrom = (
+  roster: RosterPlayer[],
+  data: PlanData,
+  today: number,
+  from = today,
+): ValueContext => ({
+  ...valueContext(
     data.games,
     data.settings.slotCounts,
     from,
     LAST_SCORING_PERIOD,
     data.settings.regularSeasonWeeks,
     absences(roster, data.injuries, today),
-  );
+  ),
+  rank: data.rank,
+});
 
 /**
  * A roster's IR returns from `today` on, as the season value plays them (`teamValue`): the
@@ -86,6 +108,7 @@ function lineupTotals(roster: RosterPlayer[], ctx: ValueContext): LineupTotals {
     starts: [...v.usage.values()].reduce((a, u) => a + u.starts, 0),
     regular: v.regular,
     playoffs: v.playoffs,
+    round1: v.round1,
   };
 }
 
@@ -103,8 +126,8 @@ const OTHER_CUTS = 3;
 
 /**
  * The cut an IR return needs, next to its closest alternatives: the roster without each player,
- * by the best lineup it can set every day left (positions, schedule, injuries). Cheapest first
- * by season value (playoff weeks count double); the planned cut, then those who can go, and any
+ * by the best lineup it can set every day left (positions, schedule, injuries). Cheapest first,
+ * by the weeks Jack will play (compareLost); the planned cut, then those who can go, and any
  * Never drop player who'd cost less than the plan.
  */
 export function cutOptions(
@@ -129,7 +152,7 @@ export function cutOptions(
       ),
     }))
     // Even costs: the planned cut first.
-    .sort((a, b) => weighted(b) - weighted(a) || Number(b.planned) - Number(a.planned));
+    .sort((a, b) => compareLost(b, a, data.rank) || Number(b.planned) - Number(a.planned));
   const at = options.findIndex((o) => o.planned);
   const others = options.filter((o) => !o.planned && !o.kept).slice(0, OTHER_CUTS);
   return options.filter((o, i) => o.planned || others.includes(o) || (o.kept && i < at));
@@ -257,6 +280,7 @@ export function returnView(r: ReturnPlan, sims?: CutSims): ReturnView | null {
       starts: o.starts,
       regular: o.regular,
       playoffs: o.playoffs,
+      round1: o.round1,
       ...odds(o.player.id, o.planned),
     })),
   };

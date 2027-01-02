@@ -1319,3 +1319,14 @@
   - A cut's key carries the planned cut it was measured against, so its numbers never show against a different plan.
 - **Not changed:** projections still make the quick estimate's cut until Jack makes a move; the card says so when the two differ. Nothing is written to ESPN.
 - **Tests:** `test/week-ir.test.ts` ("the cut it recommends, and its card"), `test/sim-moves.test.ts`.
+
+## ADR-083: Jack's IL cuts count the playoff weeks he'll play (2027-01-02)
+
+- **Why:** ADR-081 stopped counting week 20 for trade ideas, which Jack's bye skips in 98% of simulated seasons. The cut an IL return makes still counted it double. On Jan 2 that planned Wilson's cut over Nembhard's, which loses 12 more points in week 20 but 17 fewer in weeks 21 and 22.
+- **Decision (extends ADR-081, refines ADR-057):** Jack's cut is the one that costs least in the weeks he'll play (`compareLost`). When two are even there, the double-count rule decides, so regular-season points still break ties. It applies wherever the cut is made: the IL card, the Matchup projection, the season simulation, the pickup analysis and the player card.
+  - **Jack's roster only.** Every other team keeps the double-count rule.
+  - The weights come with every league load (`storedRank`, from the latest outlook, read once after each nightly run). Without an outlook, or with playoff odds under 90%, the double-count rule stays.
+- **Evidence:** pre-registered (MODEL_CARD 2027-01-02). Passes, with a small gain: the same cut in 15 of 18 returns, and a better order of the alternatives for Jack (correlation 0.12 → 0.89).
+- **Not changed:** the pickup score. No week weighting ordered pickups usefully in tuning (MODEL_CARD), and Best Moves follows the simulated title odds once they're in. The cuts a trade makes also keep their rule.
+- **Also fixed:** an asked trade's simulation ignored Jack's Never drop list when his IL return made a cut.
+- **Tests:** `test/week-ir.test.ts` ("Jack's cut counts the weeks he'll play").

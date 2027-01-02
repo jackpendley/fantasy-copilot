@@ -121,6 +121,8 @@ export interface StreamOption {
   laterWins: number;
   /** The lineup points behind laterWins: after this week, playoff days counted double. */
   laterPts: number;
+  /** The plain points behind laterPts, by part (round1: the part of `playoffs` in week 20). */
+  later?: { regular: number; playoffs: number; round1: number };
   /**
    * Worth more made just after the first tip of `waitDay` (the day it would count from if made
    * now): the dropped player keeps that day's game and the add counts from the next day (often
@@ -378,6 +380,11 @@ export function waiverAnalysis(a: WaiverInputs): {
       rosDelta: v.regular + v.playoffs - (b.regular + b.playoffs),
       seasonScore: weighted(v) - weighted(b),
       laterScore: weighted(v) - weighted(b) - (weighted(v.early) - weighted(b.early)),
+      later: {
+        regular: v.regular - v.early.regular - (b.regular - b.early.regular),
+        playoffs: v.playoffs - b.playoffs,
+        round1: v.round1 - b.round1,
+      },
       addUsage: v.usage.get(c.player.id) ?? null,
       dropStarts: d.p ? (b.usage.get(d.p.id)?.starts ?? 0) : null,
       dropCutFor: d.p

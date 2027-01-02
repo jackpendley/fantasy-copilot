@@ -91,7 +91,7 @@ export async function outlookSetup(now = new Date()) {
       ? { period: matchupPeriodOf(today), points: weekPointsThroughToday(league, today) }
       : undefined,
     /** Jack's Never drop list (an IR return on his roster never cuts them). */
-    protect: { teamId: league.ahead.me.id, noDrop: prefs.noDrop },
+    protect: { teamId: league.ahead.me.id, noDrop: prefs.noDrop, rank: league.rank },
   };
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LeagueSettings, ProGame, RosterPlayer } from "@fantasy-copilot/espn";
 import type { InjuryReport } from "@fantasy-copilot/nba-data";
-import { dateForScoringPeriod } from "@/lib/nba/calendar";
+import { dateForScoringPeriod, scoringPeriodsOf } from "@/lib/nba/calendar";
 import { irReadyAlert } from "@/lib/nba/alerts";
 import {
   bestCut,
@@ -14,7 +14,7 @@ import {
   type CutSims,
 } from "@/lib/nba/il-plan";
 import { buildDayBoard } from "@/lib/nba/day";
-import { teamValue, valueContext } from "@/lib/nba/trade";
+import { compareLost, teamValue, valueContext } from "@/lib/nba/trade";
 import { placesOn, projectTeamWeek } from "@/lib/nba/week";
 
 // IR returns in the Matchup projection (ADR-079). Synthetic league, not real data: four active
@@ -124,6 +124,7 @@ const teamValueOf = (players: RosterPlayer[]) => {
     starts: [...v.usage.values()].reduce((a, u) => a + u.starts, 0),
     regular: v.regular,
     playoffs: v.playoffs,
+    round1: v.round1,
   };
 };
 
@@ -195,6 +196,60 @@ describe("an IR player who can already play (ADR-080)", () => {
     // Unprotected, the plan is the cheapest and no one on the list costs less.
     const free = cutOptions(plan[0]!, roster, data, 1);
     expect(free[0]!.planned).toBe(true);
+  });
+
+  describe("Jack's cut counts the weeks he'll play (ADR-083)", () => {
+    // Weeks of 7 days from day 1, two regular: days 15-21 are the week a bye skips, 22 on decide
+    // the title. Three centers for one slot: one plays only in the regular season, one only in
+    // the bye week, one only after it.
+    const on = (team: number, days: number[]) =>
+      days.map((d) => ({
+        gameId: d * 100 + team,
+        scoringPeriodId: d,
+        date: 0,
+        homeProTeamId: team,
+        awayProTeamId: 30,
+      }));
+    const week = (w: number) => scoringPeriodsOf(w);
+    const everyDay = [1, 2, 3, 4].flatMap(week);
+    const schedule = [
+      ...on(1, everyDay),
+      ...on(9, everyDay),
+      ...on(2, week(3)),
+      ...on(3, week(4).slice(0, 3)),
+      ...on(4, [1, 2].flatMap(week)),
+    ];
+    const squad = [p(1, "PG", 30), p(2, "C", 20), p(3, "C", 20), p(4, "C", 25)];
+    const back = p(9, "PG", 28, { slot: "IR", injuryStatus: "ACTIVE" });
+    const short = { slotCounts: SLOTS, regularSeasonWeeks: 2 } as unknown as LeagueSettings;
+    const league = { games: schedule, settings: short, injuries: [] };
+    const bye = { regular: 0, round1: 0 };
+    const cutOf = (rank?: typeof bye, keep?: Set<number>) =>
+      rosterPlan([...squad, back], { ...league, rank }, 1, keep)[0]!.drop!.id;
+
+    it("gives up the bye week's player, where the double-count rule gives up the final's", () => {
+      expect(cutOf(undefined, new Set())).toBe(3);
+      expect(cutOf(bye, new Set())).toBe(2);
+      // And the card lists him first.
+      const [r] = ilReturnPlan(
+        { roster: [...squad, back] },
+        { ...league, rank: bye },
+        1,
+        new Set(),
+        true,
+      );
+      expect(r!.options![0]).toMatchObject({ planned: true, player: { id: 2 } });
+    });
+
+    it("leaves every other team's cut to the double-count rule", () => {
+      expect(cutOf(bye)).toBe(3);
+    });
+
+    it("still counts regular-season points between cuts that are even in those weeks", () => {
+      const parts = (regular: number, round1 = 0) => ({ regular, playoffs: round1, round1 });
+      expect(compareLost(parts(10), parts(20), bye)).toBeLessThan(0);
+      expect(compareLost(parts(0, 30), parts(20), bye)).toBeGreaterThan(0);
+    });
   });
 
   describe("the cut it recommends, and its card", () => {

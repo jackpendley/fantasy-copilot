@@ -56,7 +56,7 @@ const idea = (
   partnerId: 2,
   give,
   get,
-  mine: { regular: 50, playoffs: 10 },
+  mine: { regular: 50, playoffs: 10, round1: 0 },
   theirs: { regular: -5, playoffs: 0 },
   rawGap: 40,
   moves: { mine: { ...none, added }, theirs: none },

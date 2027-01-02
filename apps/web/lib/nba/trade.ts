@@ -40,6 +40,8 @@ export interface ValueContext {
   outUntil: Map<number, number>;
   /** Also total the points up to and including this day apart (`TeamValue.early`). */
   untilDay?: number;
+  /** How trade ideas are ranked (rankScore); every playoff week double when absent. */
+  rank?: RankWeights;
   /** Per pro team id: its games before `fromDay` (a plain record: the context goes to the worker as JSON). */
   teamGamesBefore?: Record<number, number>;
 }
@@ -110,6 +112,8 @@ function valueAfter(p: RosterPlayer, v: number): number {
 export interface TeamValue {
   regular: number;
   playoffs: number;
+  /** The part of `playoffs` in the first playoff week, which a team with a bye doesn't play. */
+  round1: number;
   /** The part of `regular` and `playoffs` on days up to `ctx.untilDay` (zero without it). */
   early: { regular: number; playoffs: number };
   /** Players coming back from the IR slot, and whom the team drops to make room. */
@@ -314,6 +318,7 @@ export function teamValue(
 
   let regular = 0;
   let playoffs = 0;
+  let round1 = 0;
   const early = { regular: 0, playoffs: 0 };
   const games = new Array<number>(players.length).fill(0);
   const starts = new Array<number>(players.length).fill(0);
@@ -339,14 +344,16 @@ export function teamValue(
     }
     addRoom(l.room!);
     const part = playoffDay(day) ? "playoffs" : "regular";
-    if (part === "playoffs") playoffs += pts;
-    else regular += pts;
+    if (part === "playoffs") {
+      playoffs += pts;
+      if (matchupPeriodOf(day) === ctx.regularWeeks + 1) round1 += pts;
+    } else regular += pts;
     if (ctx.untilDay != null && day <= ctx.untilDay) early[part] += pts;
   }
   const usage = new Map(
     players.map(({ p }, k) => [p.id, { games: games[k]!, starts: starts[k]! }]),
   );
-  return { regular, playoffs, early, activations, usage, holes };
+  return { regular, playoffs, round1, early, activations, usage, holes };
 }
 
 /** His team's games he can play from `ctx.fromDay` on: from his estimated return if he's out. */
@@ -414,6 +421,22 @@ export const PLAYOFF_WEIGHT = 2;
 export const weighted = (v: Pick<TeamValue, "regular" | "playoffs">) =>
   v.regular + PLAYOFF_WEIGHT * v.playoffs;
 
+/** What a point counts in the trade ranking, next to one in the semifinal or final week (1). */
+export interface RankWeights {
+  regular: number;
+  /** The first playoff week: how often a playoff season has to play it. */
+  round1: number;
+}
+
+/** The trade ranking's points, on the scale of `weighted` (the rule without `ctx.rank`). */
+export const rankScore = (
+  v: Pick<TeamValue, "regular" | "playoffs" | "round1">,
+  { rank }: Pick<ValueContext, "rank">,
+) =>
+  rank
+    ? PLAYOFF_WEIGHT * (rank.regular * v.regular + rank.round1 * v.round1 + v.playoffs - v.round1)
+    : weighted(v);
+
 /**
  * What each player is worth to his own team's lineup: the weighted starting points it loses
  * without him. A team cuts the player it would miss least, which on a deep roster can be a
@@ -423,13 +446,14 @@ export function marginalValues(
   roster: RosterPlayer[],
   ctx: ValueContext,
   keep?: ReadonlySet<number>,
+  score: (v: TeamValue) => number = weighted,
 ): Map<number, number> {
-  const base = weighted(teamValue(roster, ctx, keep));
+  const base = score(teamValue(roster, ctx, keep));
   return new Map(
     roster.map((p) => [
       p.id,
       base -
-        weighted(
+        score(
           teamValue(
             roster.filter((x) => x.id !== p.id),
             ctx,
@@ -519,7 +543,7 @@ export interface TradeEval {
   give: RosterPlayer[];
   get: RosterPlayer[];
   /** Change in projected starting points for Jack's team and the partner. */
-  mine: { regular: number; playoffs: number };
+  mine: { regular: number; playoffs: number; round1: number };
   theirs: { regular: number; playoffs: number };
   /** Raw rest-of-season points Jack receives minus what he sends. */
   rawGap: number;
@@ -580,6 +604,7 @@ export function evaluateTrade(
     mine: {
       regular: mineAfter.regular - mineBefore.regular,
       playoffs: mineAfter.playoffs - mineBefore.playoffs,
+      round1: mineAfter.round1 - mineBefore.round1,
     },
     theirs,
     rawGap: rawValue(get, ctx) - rawValue(give, ctx),
@@ -593,7 +618,7 @@ export function evaluateTrade(
 
 export interface TradeIdea extends TradeEval {
   partnerId: number;
-  /** Ranking score: regular-season starting points plus playoff-week points counted twice. */
+  /** Ranking score (rankScore): the change in Jack's starting points, weighted by week. */
   score: number;
 }
 
@@ -665,13 +690,16 @@ export function findTradeTargets(
   const noTrade = new Set(me.noTrade);
   const noDrop = new Set(me.noDrop);
   const mineBase = teamValue(me.roster, ctx, noDrop);
-  // Each of Jack's players: what losing him costs the lineup (and who he'd cut first).
+  const score = (v: TeamValue) => rankScore(v, ctx);
+  // Each of Jack's players: what losing him costs the lineup (who he'd cut first), and what
+  // that loss counts in the ranking.
   const myMarginal = marginalValues(me.roster, ctx, noDrop);
+  const myLoss = ctx.rank ? marginalValues(me.roster, ctx, noDrop, score) : myMarginal;
   const mySets = subsets(tradeable(me.roster.filter((p) => !noTrade.has(p.id))), maxSize).map(
     (g) => ({
       players: g,
       $: sumDollars(g),
-      loss: g.reduce((a, p) => a + myMarginal.get(p.id)!, 0),
+      loss: g.reduce((a, p) => a + myLoss.get(p.id)!, 0),
     }),
   );
   // Receiving more than he sends: Jack cuts the players he'd miss least (not ones he's
@@ -685,7 +713,7 @@ export function findTradeTargets(
     for (const p of cutOrder) {
       if (cut === k) break;
       if (give.some((g) => g.id === p.id)) continue;
-      cost += Math.max(0, myMarginal.get(p.id)!);
+      cost += Math.max(0, myLoss.get(p.id)!);
       cut++;
     }
     return cost;
@@ -701,7 +729,7 @@ export function findTradeTargets(
     for (let k = 1; k < maxSize; k++) {
       const fa = best[k - 1];
       if (fa) roster = [...roster, { ...fa, slot: "BE" }];
-      fill.push(weighted(teamValue(roster, ctx, noDrop)) - weighted(mineBase));
+      fill.push(score(teamValue(roster, ctx, noDrop)) - score(mineBase));
     }
   }
 
@@ -716,7 +744,7 @@ export function findTradeTargets(
     const myGain = new Map(
       theirPool.map((p) => [
         p.id,
-        weighted(teamValue([...me.roster, { ...p, slot: "BE" }], ctx, noDrop)) - weighted(mineBase),
+        score(teamValue([...me.roster, { ...p, slot: "BE" }], ctx, noDrop)) - score(mineBase),
       ]),
     );
     // Candidates by trade size, so lopsided-count deals don't crowd out 1-for-1s and 2-for-2s.
@@ -752,8 +780,8 @@ export function findTradeTargets(
           marginal: { mine: myMarginal, theirs: theirMarginal },
         });
         if (!e.acceptance || e.acceptance.realism === "long shot" || !e.fits) continue;
-        const score = e.mine.regular + PLAYOFF_WEIGHT * e.mine.playoffs;
-        if (score > 1) ideas.push({ ...e, partnerId: other.teamId, score });
+        const gain = rankScore(e.mine, ctx);
+        if (gain > 1) ideas.push({ ...e, partnerId: other.teamId, score: gain });
       }
     }
   }
@@ -789,8 +817,8 @@ export function findTradeTargets(
       market,
     });
     if (!e.acceptance || e.acceptance.realism === "long shot" || !e.fits) continue;
-    const score = e.mine.regular + PLAYOFF_WEIGHT * e.mine.playoffs;
-    if (score > 1) unique.push({ ...e, partnerId: i.partnerId, score });
+    const gain = rankScore(e.mine, ctx);
+    if (gain > 1) unique.push({ ...e, partnerId: i.partnerId, score: gain });
   }
   unique.sort((x, y) => y.score - x.score);
   const kept = new Map<string, number>();

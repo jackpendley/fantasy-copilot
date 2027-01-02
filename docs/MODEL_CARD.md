@@ -2509,3 +2509,63 @@ Fit: 12,330 games, 1,563 returns. Test: 10,017 games, 1,297 returns (2018-19 to 
 - **ESPN's preseason projection:** not available, since ESPN overwrites its projections in place and none were saved.
 
 **Status:** no numbers yet; they need the upload. The first numbers get recorded here, with the date and n, as the baseline any projection model must beat. This is a descriptive check, not a ship test: no model ships from it.
+
+## Pre-registration: ranking trade ideas by the weeks that decide the title (2027-01-01, before any run)
+
+**Question:** trade ideas are ranked by regular-season points + 2 × playoff-week points, with the three playoff weeks counted alike. Jack has a first-round bye in 98% of simulated seasons, so he almost never plays week 20. Does a ranking that knows this order trades closer to their simulated title odds?
+
+**Already seen (the reason for the test):** 12 trades, all including one player. Rank correlation with simulated title odds: 0.11 for today's rule, 0.56 with week 20 scaled by the chance of playing it, 0.79 without regular-season points too. Those 12 deals are left out of the held-out set.
+
+**Rankings:** score = r × regular + q × week 20 + week 21 + week 22.
+
+- **A, today's rule:** r = 0.5, q = 1 (the same order as regular + 2 × playoffs).
+- **B:** r = 0.5, q = 1 − (bye odds ÷ playoff odds), from the latest outlook: how often a playoff season has to play week 20.
+- **C:** the same q, and one constant r from {0, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5}.
+- **D:** the same q, and r = k × 4b(1 − b), where b is the bye odds and k is from the same list. Regular-season points then count most when the bye is in doubt.
+
+Weeks 21 and 22 count the same: winning the title takes both.
+
+**Truth:** the change in the team's title odds, from 2,000 paired seasons with 10 playoff replays each (`simulateSeason`, the live setup, both rosters after the deal).
+
+**Trades:** drawn at random from up-to-3-for-3 deals that the search's own market rule allows, that fit both rosters, that aren't a "long shot", and that gain points under A or in weeks 21–22. One frozen snapshot of the league.
+
+- **Tuning:** Jack with 6 partner teams (60 deals), and the team with bye odds nearest 50%, with everyone (40).
+- **Held out, a different simulation seed:** Jack with his other 5 partners (80), and the team with bye odds nearest 25%, with everyone (40).
+
+**Choosing:** the highest mean Spearman correlation over the two tuning sets. C and D each pick their number there. D is chosen over C only if it's at least 0.03 better, and C over B on the same terms (the simpler rule wins a near tie).
+
+**Ships if, in one held-out evaluation, the chosen ranking:**
+
+1. correlates better than A on Jack's held-out deals, with the whole 95% bootstrap interval of the difference above 0;
+2. is not worse than A on the other team's deals (point estimate);
+3. lists better trades: the search run against the 5 held-out partners, the top 15 under the new ranking gain more title odds on average than the top 15 under A.
+
+**Limits:** the truth is our simulator, not real seasons, so a pass means the quick ranking agrees better with the full check. Projections for March and April are in both. Only the order of trade ideas would change: waiver pickups, cuts and IL returns keep today's rule until tested separately.
+
+### Result (2027-01-01): passes, ships pending Jack's approval
+
+The pre-registration was committed (0b1a8f7) before any run. Harness: `scripts/backtest-trade-rank.ts`.
+
+**Tuning** (Spearman with simulated title odds; other r and k values fell in between):
+
+| Ranking         | Jack  | Team with 51% bye odds | Mean      |
+| --------------- | ----- | ---------------------- | --------- |
+| A, today's rule | 0.306 | 0.294                  | 0.300     |
+| B               | 0.560 | 0.313                  | 0.437     |
+| **C, r = 0**    | 0.899 | 0.618                  | **0.758** |
+| C, r = 0.05     | 0.911 | 0.568                  | 0.739     |
+| D, k = 0.02     | 0.901 | 0.583                  | 0.742     |
+
+Chosen: C with r = 0. Regular-season points don't count, and week 20 counts as often as it's played.
+
+**Held out** (one evaluation):
+
+| Check                                             | A     | New       | Difference            |
+| ------------------------------------------------- | ----- | --------- | --------------------- |
+| 1. Jack's 80 deals, 5 unseen partners             | 0.252 | **0.807** | +0.555 [0.363, 0.759] |
+| 2. The team with 27% bye odds, 40 deals           | 0.772 | **0.854** | +0.082 [0.006, 0.175] |
+| 3. Top 15 listed, mean title odds gained (points) | 6.14  | **9.54**  | +3.40                 |
+
+- **With all 11 partners** (the page's own list, after the decision): 6.99 → 10.23. No idea is on both lists.
+- **Tested range:** teams with playoff odds of 93% and up. Below 90%, or without an outlook, the app keeps rule A.
+- **Why regular-season points add so little:** trades change a season's wins only slightly, while the last two weeks decide the title directly. This is the simulator's view: it takes the March and April schedule and today's projections as they stand.

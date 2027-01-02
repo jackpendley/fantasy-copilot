@@ -44,6 +44,7 @@ function view(
     injured: new Map(),
     freeAgents: free,
     prefs,
+    ctx: {},
   } as unknown as View;
 }
 
@@ -56,7 +57,7 @@ const idea = (
   partnerId: 2,
   give,
   get,
-  mine: { regular: 50, playoffs: 10 },
+  mine: { regular: 50, playoffs: 10, round1: 0 },
   theirs: { regular: -5, playoffs: 0 },
   rawGap: 40,
   moves: { mine: { ...none, added }, theirs: none },
@@ -109,6 +110,9 @@ describe("stored trade targets", () => {
     });
     expect(tradeFingerprint(view(mine, theirs, free, prefs([1], [])))).not.toBe(base);
     expect(tradeFingerprint(view(mine, theirs, free, prefs([], [1])))).not.toBe(base);
+    const ranked = view(mine, theirs, free);
+    ranked.ctx.rank = { regular: 0, round1: 0.05 };
+    expect(tradeFingerprint(ranked)).not.toBe(base);
   });
 });
 

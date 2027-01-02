@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProGame, RosterPlayer } from "@fantasy-copilot/espn";
+import { scoringPeriodsOf } from "@/lib/nba/calendar";
 import { acceptance, marketContext, marketValue } from "@/lib/nba/market";
 import {
   compact,
@@ -15,6 +16,7 @@ import {
   findTradeTargets,
   rawValue,
   teamValue,
+  tradeRank,
   valueContext,
 } from "@/lib/nba/trade";
 
@@ -505,6 +507,64 @@ describe("market value and acceptance", () => {
     expect(acceptance([p(60, "C", 20, 10)], [p(61, "C", 20, 12)], 5, market).realism).toBe(
       "likely",
     );
+  });
+});
+
+describe("ranking ideas by the playoff weeks a team plays (ADR-081)", () => {
+  // Synthetic schedule: one regular-season week, then the quarterfinal, semifinal and final.
+  // Everyone plays days 1-3; team 21 then has 4 games in the quarterfinal week, team 22 has 3
+  // in the final week.
+  const [quarter, , final] = [2, 3, 4].map(scoringPeriodsOf);
+  const game = (day: number, home: number, away = 40): ProGame => ({
+    gameId: day * 100 + home,
+    scoringPeriodId: day,
+    date: 0,
+    homeProTeamId: home,
+    awayProTeamId: away,
+  });
+  const schedule = [
+    ...[1, 2, 3].flatMap((d) => [game(d, 20), game(d, 21), game(d, 22)]),
+    ...quarter!.slice(0, 4).map((d) => game(d, 21)),
+    ...final!.slice(0, 3).map((d) => game(d, 22)),
+  ];
+  const base = valueContext(schedule, { PG: 1, BE: 1 }, 1, final!.at(-1)!, 1);
+  const on = (x: RosterPlayer, proTeamId: number) => ({ ...x, proTeamId });
+  const me = { teamId: 1, roster: [on(p(1, "PG", 30, 10), 20)] };
+  const others = [
+    { teamId: 2, roster: [on(p(2, "PG", 30, 10), 21)] },
+    { teamId: 3, roster: [on(p(3, "PG", 30, 10), 22)] },
+  ];
+  const mkt = marketContext([...me.roster, ...others.flatMap((o) => o.roster)], new Map());
+  const partners = (rank?: ReturnType<typeof tradeRank>) =>
+    findTradeTargets(me, others, { ...base, rank }, mkt).map((i) => i.partnerId);
+
+  it("splits the first playoff week's points from the rest", () => {
+    const v = teamValue(others[0]!.roster, base);
+    expect(v.playoffs).toBeCloseTo(4 * 30 * k, 6);
+    expect(v.round1).toBeCloseTo(v.playoffs, 6);
+    expect(teamValue(others[1]!.roster, base).round1).toBe(0);
+  });
+
+  it("with a near-certain bye, games in the first playoff week don't count", () => {
+    expect(partners()).toEqual([2, 3]);
+    expect(partners(tradeRank({ bye: 0.98, playoffs: 1 }))).toEqual([3]);
+  });
+
+  it("the week comes back as the bye slips", () => {
+    expect(partners(tradeRank({ bye: 0.1, playoffs: 1 }))).toEqual([2, 3]);
+  });
+
+  it("uses the double-count rule without odds or when the playoffs aren't nearly sure", () => {
+    expect(tradeRank(null)).toBeUndefined();
+    expect(tradeRank({ playoffs: 1 })).toBeUndefined();
+    expect(tradeRank({ bye: 0.3, playoffs: 0.8 })).toBeUndefined();
+    expect(tradeRank({ bye: 0.5, playoffs: 1 })).toEqual({ regular: 0, round1: 0.5 });
+  });
+
+  it("the worker's JSON input ranks the same way", () => {
+    const rank = tradeRank({ bye: 0.98, playoffs: 1 });
+    const input = tradeSearchInput(me, others, { ...base, rank }, mkt, []);
+    expect(runTradeSearch(JSON.parse(JSON.stringify(input))).map((i) => i.partnerId)).toEqual([3]);
   });
 });
 

@@ -16,6 +16,7 @@ import { loadLeagueView } from "@/lib/nba/league-view";
 import { marketValue, type MarketContext, type Realism } from "@/lib/nba/market";
 import { perGameProjection } from "@/lib/nba/projection";
 import {
+  PLAYOFF_WEIGHT,
   evaluateTrade,
   tradeSize,
   type RosterMoves,
@@ -260,7 +261,23 @@ function Evaluation({
  * One trade idea: a link that opens it in the evaluator (where it can be simulated). Not
  * prefetched: a page lists dozens of ideas, and each prefetch was a server request (Vercel CPU).
  */
-function IdeaRow({ i, partner, sim }: { i: TradeIdea; partner?: string; sim?: ShownSim }) {
+function IdeaRow({
+  i,
+  partner,
+  sim,
+  ranked,
+}: {
+  i: TradeIdea;
+  partner?: string;
+  sim?: ShownSim;
+  /** Ranked by playoff points (ADR-081): that number leads. */
+  ranked: boolean;
+}) {
+  // Ideas stored before the new ranking have no first-week split: shown the old way.
+  const [lead, rest] =
+    ranked && i.mine.round1 != null
+      ? [i.score / PLAYOFF_WEIGHT, `${signed(i.mine.regular)} reg. season`]
+      : [i.mine.regular, `${signed(i.mine.playoffs)} playoffs`];
   return (
     <Link
       prefetch={false}
@@ -294,8 +311,13 @@ function IdeaRow({ i, partner, sim }: { i: TradeIdea; partner?: string; sim?: Sh
         </div>
       </div>
       <div className="shrink-0 text-right tabular-nums">
-        <div className={cn("font-semibold", tone(i.mine.regular))}>{signed(i.mine.regular)}</div>
-        <div className="text-[11px] text-muted-foreground">{signed(i.mine.playoffs)} playoffs</div>
+        <div className={cn("font-semibold", tone(lead))}>
+          {signed(lead)}
+          {ranked && i.mine.round1 != null && (
+            <span className="text-[11px] font-normal text-muted-foreground"> playoffs</span>
+          )}
+        </div>
+        <div className="text-[11px] text-muted-foreground">{rest}</div>
         {sim && <div className="text-[11px] text-muted-foreground">title {pts(sim.title.d)}</div>}
       </div>
     </Link>
@@ -333,7 +355,13 @@ async function WithTeam({
       {ideas.length ? (
         <div className="divide-y overflow-hidden rounded-xl border bg-card">
           {ideas.map((i) => (
-            <IdeaRow key={keyOf(i)} i={i} partner={partner.name} sim={deep?.sims[keyOf(i)]} />
+            <IdeaRow
+              key={keyOf(i)}
+              i={i}
+              partner={partner.name}
+              sim={deep?.sims[keyOf(i)]}
+              ranked={view.ctx.rank != null}
+            />
           ))}
         </div>
       ) : (
@@ -430,6 +458,7 @@ async function Targets({
               i={i}
               partner={name.get(i.partnerId)}
               sim={deep?.sims[keyOf(i)]}
+              ranked={view.ctx.rank != null}
             />
           ))}
         </div>
@@ -589,7 +618,13 @@ export default async function TradesPage({
       )}
 
       <section className="space-y-1.5">
-        <SectionTitle info="Up to 3-for-3, ranked by your gain in starting-lineup points; their side is judged by market value.">
+        <SectionTitle
+          info={
+            v.ctx.rank && v.myOdds?.bye != null
+              ? `Up to 3-for-3, ranked by your lineup's gain in the playoff weeks. You get a first-round bye in ${Math.round(100 * v.myOdds.bye)}% of simulations, so week ${v.data.settings.regularSeasonWeeks + 1} counts ${Math.round(100 * v.ctx.rank.round1)}% and the two weeks after it count in full. Their side is judged by market value.`
+              : "Up to 3-for-3, ranked by your gain in starting-lineup points; their side is judged by market value."
+          }
+        >
           Trade targets
         </SectionTitle>
         <ProtectedPlayers
@@ -607,12 +642,14 @@ export default async function TradesPage({
           <Targets view={v} others={others} size={size} />
         </Suspense>
         <p className="px-1 text-xs text-muted-foreground">
-          A target must raise your starting points (playoff weeks count double) and pass the other
-          manager&apos;s market check: they get back at least ~95% of the market value they send
-          (ESPN auction prices and ranks, blended with where your league drafted each player), plus
-          10% when they give up the best player for more bodies. You never send more than ~25% extra
-          market value. Likely = they also gain market value and lineup points. Uneven trades
-          include the drops or free-agent adds each side needs.
+          {v.ctx.rank
+            ? "A target must raise your playoff points"
+            : "A target must raise your starting points (playoff weeks count double)"}{" "}
+          and pass the other manager&apos;s market check: they get back at least ~95% of the market
+          value they send (ESPN auction prices and ranks, blended with where your league drafted
+          each player), plus 10% when they give up the best player for more bodies. You never send
+          more than ~25% extra market value. Likely = they also gain market value and lineup points.
+          Uneven trades include the drops or free-agent adds each side needs.
         </p>
       </section>
     </>

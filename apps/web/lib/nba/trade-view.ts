@@ -66,6 +66,7 @@ export function tradeFingerprint(v: LeagueView): string {
     freeAgents: v.freeAgents.map((p) => p.id).sort(),
     noTrade: [...v.prefs.noTrade].sort(),
     noDrop: [...v.prefs.noDrop].sort(),
+    rank: v.ctx.rank ?? null,
   });
 }
 

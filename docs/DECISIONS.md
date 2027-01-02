@@ -1297,6 +1297,18 @@
 - **How the cut is chosen (unchanged, ADR-057):** the best legal lineup on every day left, without each player. Positions, schedule clashes and injuries are all in it, and playoff weeks count double.
 - **Tests:** `packages/fantasy-core/test/lineup.test.ts`, `test/week-ir.test.ts` ("an IR player who can already play"), `test/trade.test.ts`, `test/sim-moves.test.ts` ("cuts for a player who can come off IR").
 
+## ADR-081: trade ideas are ranked by the playoff weeks Jack will play (2027-01-01)
+
+- **Why (Jan 1):** the ranking counted all three playoff weeks double. Jack gets a first-round bye in 98% of simulated seasons, so week 20 almost never matters to him. It made players with a full week 20 and a thin week 22 look too valuable to keep.
+- **Options:** two rankings side by side, switching once the bye is clinched, or one ranking weighted by the odds. Jack chose the last, tested first.
+- **Decision (refines ADR-017's ranking):** score = weeks 21 + 22 + week 20 × (1 − bye odds ÷ playoff odds), from the latest outlook, in steps of 5% (`tradeRank`, `rankScore`). Regular-season points don't count in the order; the page still shows them.
+  - Weeks 21 and 22 count the same, because the title takes both wins.
+  - If the bye slips, week 20 comes back by itself.
+  - Without an outlook, or with playoff odds under 90% (outside the tested range), the double-count rule stays.
+- **Evidence:** pre-registered (MODEL_CARD 2027-01-01). On held-out trades the order's correlation with simulated title odds went from 0.25 to 0.81, and the top 15 ideas' average gain from 6.1 to 9.5 title points.
+- **Not changed:** which deals count as realistic, the cuts a trade makes, waiver pickups, IL returns. They keep the double-count rule until tested separately.
+- **Tests:** `test/trade.test.ts` ("ranking ideas by the playoff weeks a team plays"), `test/trade-view.test.ts` (the fingerprint).
+
 ## ADR-082: the IL card recommends by title odds, and sits under the IL slot (2027-01-02)
 
 - **Why (Jan 2):** the IL return plan filled the top of Today, and its numbers were hard to read: the planned cut showed the team's totals, the others showed differences from it. It also named the quick estimate's cut (Wilson) while its own title odds column favored Nembhard (+0.27 ± 0.16 points, 40,000 seasons).

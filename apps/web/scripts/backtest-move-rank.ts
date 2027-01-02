@@ -268,7 +268,8 @@ if (step === "draw") {
         const fill = shuffle(free, rand);
         while (active.length < now.rosterLimit) active.push({ ...fill.pop()!, slot: "BE" });
         const injured = new Map(s.injured);
-        if (day > s.fromDay) injured.set(back.id, { outUntil: day, returnDate: null, season: false });
+        if (day > s.fromDay)
+          injured.set(back.id, { outUntil: day, returnDate: null, season: false });
         else injured.delete(back.id);
         const roster = [...active, { ...back, slot: "IR" }];
         const ctx = context(day, injured);

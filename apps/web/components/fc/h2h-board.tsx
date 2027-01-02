@@ -4,6 +4,7 @@
 // right, both scores next to the slot), then the bench and IL, padded to the league's slot
 // counts so the board is the same size every day. Tap a player for his card.
 
+import type { ReactNode } from "react";
 import { compactStatus, fmtPts, keepStatsTogether, shortName } from "@/lib/display";
 import type { H2HCell, H2HGame, H2HRow } from "@/lib/nba/h2h";
 import { statSummary } from "@/lib/nba/live";
@@ -269,10 +270,13 @@ export function H2HBoard({
   board,
   benchSlots,
   irSlots,
+  footer,
 }: {
   board: BoardData;
   benchSlots: number;
   irSlots: number;
+  /** Under the IL rows. */
+  footer?: ReactNode;
 }) {
   const reserves = [
     ...listRows("BE", board.bench.mine, board.bench.theirs, benchSlots),
@@ -314,6 +318,7 @@ export function H2HBoard({
         {reserves.map((r, i) => (
           <Row key={`${r.slot}-${i}`} r={r} />
         ))}
+        {footer}
       </div>
     </div>
   );

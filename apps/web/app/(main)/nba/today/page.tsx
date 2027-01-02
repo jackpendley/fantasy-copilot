@@ -1,7 +1,8 @@
 import { ArrowRight, CheckCircle2 } from "lucide-react";
-import { IlPlanNote } from "@/components/fc/il-plan-note";
+import { IlReadyNotice } from "@/components/fc/il-return";
+import { IlSlotPlans } from "@/components/fc/il-slot-plans";
 import { bestPerGame } from "@/lib/nba/best";
-import { ilReturnPlan } from "@/lib/nba/il-plan";
+import { ilReturnPlan, returnView } from "@/lib/nba/il-plan";
 import { cutChecks } from "@/lib/nba/sim-jobs";
 import { loadPrefs } from "@/lib/nba/prefs";
 import { ApplyMoves } from "@/components/apply-moves";
@@ -35,11 +36,13 @@ function Group({
   rows,
   aside,
   live,
+  footer,
 }: {
   title: string;
   rows: DayRow[];
   aside?: string;
   live: Map<number, LiveRow>;
+  footer?: React.ReactNode;
 }) {
   if (!rows.length) return null;
   return (
@@ -49,6 +52,7 @@ function Group({
         {rows.map((r) => (
           <PlayerRow key={r.player.id} row={r} live={live.get(r.player.id)} />
         ))}
+        {footer}
       </div>
     </section>
   );
@@ -100,6 +104,7 @@ export default async function TodayPage({
   // (locked starters' live projection + the best lineup among players still to play).
   const ilPlan = date === today ? ilReturnPlan(data.ahead.me, data, sp, prefs.noDrop, true) : [];
   const cutSims = await cutChecks(ilPlan, data).catch(() => undefined);
+  const ilViews = ilPlan.flatMap((r) => returnView(r, cutSims) ?? []);
   const counting = board.rows.filter((r) =>
     r.locked
       ? isStarting(live.get(r.player.id)?.slot ?? r.currentSlot)
@@ -149,7 +154,7 @@ export default async function TodayPage({
       {date === today && (
         <PendingMovesNote mine={pendingMoves(data.me.roster, data.ahead.me.roster)} />
       )}
-      <IlPlanNote plan={ilPlan} sims={cutSims} />
+      <IlReadyNotice views={ilViews} />
 
       {data.warnings.map((w) => (
         <Callout key={w} tone="warning">
@@ -258,7 +263,12 @@ export default async function TodayPage({
             live={live}
           />
           <Group title="Bench" rows={bench} live={live} />
-          <Group title="IR" rows={ir} live={live} />
+          <Group
+            title="IL"
+            rows={ir}
+            live={live}
+            footer={<IlSlotPlans plan={ilPlan} sims={cutSims} />}
+          />
           <InfoNote>
             Under each score: his projection, the most accurate source we have for that game (our
             model until the Vegas blend passes its accuracy test). Before tip and after the final

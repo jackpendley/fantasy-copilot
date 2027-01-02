@@ -1308,3 +1308,14 @@
 - **Evidence:** pre-registered (MODEL_CARD 2027-01-01). On held-out trades the order's correlation with simulated title odds went from 0.25 to 0.81, and the top 15 ideas' average gain from 6.1 to 9.5 title points.
 - **Not changed:** which deals count as realistic, the cuts a trade makes, waiver pickups, IL returns. They keep the double-count rule until tested separately.
 - **Tests:** `test/trade.test.ts` ("ranking ideas by the playoff weeks a team plays"), `test/trade-view.test.ts` (the fingerprint).
+
+## ADR-082: the IL card recommends by title odds, and sits under the IL slot (2027-01-02)
+
+- **Why (Jan 2):** the IL return plan filled the top of Today, and its numbers were hard to read: the planned cut showed the team's totals, the others showed differences from it. It also named the quick estimate's cut (Wilson) while its own title odds column favored Nembhard (+0.27 ± 0.16 points, 40,000 seasons).
+- **Decision (refines ADR-080):**
+  - **The pick:** the cut with the best simulated title odds, when the simulation can tell it from the planned one (two standard errors). Among cuts it can't separate, the one the lineup loses least with. The plan until then. Never a Never drop player (`bestCut`).
+  - **The numbers:** every cut shows the whole team's title odds, wins, starts, regular-season and playoff points, each with its change from leaving him on IL. "Leave him on IL" is now simulated too (the returning player as his own cut).
+  - **The place:** under the IL slot on Today and Matchup, one line that opens (`IlReturn`). When a move is due, one line at the top of Today, Matchup and Players links to it (`IlReadyNotice`), and a push goes out before the day's first tip, once a week per player (`irReadyAlert`).
+  - A cut's key carries the planned cut it was measured against, so its numbers never show against a different plan.
+- **Not changed:** projections still make the quick estimate's cut until Jack makes a move; the card says so when the two differ. Nothing is written to ESPN.
+- **Tests:** `test/week-ir.test.ts` ("the cut it recommends, and its card"), `test/sim-moves.test.ts`.

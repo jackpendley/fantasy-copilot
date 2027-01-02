@@ -49,12 +49,11 @@ import {
   type DeepView,
   type LiveJob,
   type SettledResult,
-  type ShownSim,
   type ShownState,
 } from "./move-shown";
-import { cutsToCheck, ilReturnPlan, type ReturnPlan } from "./il-plan";
+import { cutsToCheck, ilReturnPlan, type CutSims, type ReturnPlan } from "./il-plan";
 import { buildOutlookInput } from "./outlook";
-import { outlookSetup, type OutlookTeam } from "./outlook-run";
+import { latestOutlook, outlookSetup, type OutlookTeam } from "./outlook-run";
 import {
   TRADE_MOVES,
   buildAskedMoves,
@@ -1221,22 +1220,28 @@ export async function deepChecksFor(keys: string[], rosterNow: string): Promise<
 }
 
 /**
- * The title odds of an IR return's other cuts (ADR-080), by the cut player's id: each against
- * the planned cut. Empty when no one on IR can play now, or before a job has checked them.
+ * The season simulation of an IR return's other cuts (ADR-080), each against the planned cut,
+ * and the outlook that makes it. Undefined when no one on IR can play now; no effects before a
+ * job has checked them.
  */
 export async function cutChecks(
   plan: ReturnPlan[],
   data: Pick<Awaited<ReturnType<typeof outlookSetup>>["data"], "injuries"> & {
-    ahead: { me: { roster: Parameters<typeof rosterKeyOf>[0] } };
+    ahead: { me: { id: number; roster: Parameters<typeof rosterKeyOf>[0] } };
   },
-): Promise<Map<number, ShownSim>> {
+): Promise<CutSims | undefined> {
   const cuts = cutsToCheck(plan);
-  if (!cuts.length || !dbConfigured()) return new Map();
-  const { sims } = await deepChecksFor(
-    cuts.map(cutKey),
-    rosterKeyOf(data.ahead.me.roster, data.injuries),
-  );
-  return new Map(cuts.flatMap((c) => (sims[cutKey(c)] ? [[c.drop, sims[cutKey(c)]!]] : [])));
+  if (!cuts.length || !dbConfigured()) return undefined;
+  const { me } = data.ahead;
+  const [{ sims }, outlook] = await Promise.all([
+    deepChecksFor(cuts.map(cutKey), rosterKeyOf(me.roster, data.injuries)),
+    latestOutlook(),
+  ]);
+  const o = outlook?.results.find((r) => r.teamId === me.id);
+  return {
+    effects: new Map(cuts.flatMap((c) => (sims[cutKey(c)] ? [[c.drop, sims[cutKey(c)]!]] : []))),
+    outlook: o ? { title: o.champ, wins: o.expWins } : null,
+  };
 }
 
 /** Moves' last settled results, by key. */

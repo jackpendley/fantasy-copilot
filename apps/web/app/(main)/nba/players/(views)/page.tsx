@@ -1,6 +1,6 @@
 import { PlayerCardButton } from "@/components/fc/player-card";
-import { IlPlanNote } from "@/components/fc/il-plan-note";
-import { ilReturnPlan } from "@/lib/nba/il-plan";
+import { IlReadyNotice } from "@/components/fc/il-return";
+import { ilReturnPlan, returnView } from "@/lib/nba/il-plan";
 import { Callout, SectionTitle } from "@/components/fc/bits";
 import { ProtectedPlayers } from "@/components/fc/protected-players";
 import { PlayerAvatar } from "@/components/fc/player-avatar";
@@ -453,7 +453,10 @@ export default async function MovesPage({
         }`}
       </p>
 
-      <IlPlanNote plan={ilPlan} sims={cutSims} />
+      <IlReadyNotice
+        views={ilPlan.flatMap((r) => returnView(r, cutSims) ?? [])}
+        page="/nba/today"
+      />
 
       {onWaivers.length > 0 && nextClear && (
         <Callout tone="info">

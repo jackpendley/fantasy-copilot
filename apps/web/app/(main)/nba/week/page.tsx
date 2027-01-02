@@ -3,8 +3,9 @@ import { DateNav, PageHeader, SectionTitle } from "@/components/fc/bits";
 import { TeamTabs } from "@/components/fc/team-tabs";
 import { MatchupDays, type MatchupDay } from "@/components/fc/matchup-days";
 import { PendingMovesNote } from "@/components/fc/pending-moves";
-import { IlPlanNote } from "@/components/fc/il-plan-note";
-import { ilReturnPlan } from "@/lib/nba/il-plan";
+import { IlReadyNotice } from "@/components/fc/il-return";
+import { IlSlotPlans } from "@/components/fc/il-slot-plans";
+import { ilReturnPlan, returnView } from "@/lib/nba/il-plan";
 import { cutChecks } from "@/lib/nba/sim-jobs";
 import { loadPrefs } from "@/lib/nba/prefs";
 import { LiveRefresh } from "@/components/live-refresh";
@@ -838,16 +839,8 @@ export default async function WeekPage({
         <PendingMovesNote mine={myPending} theirs={oppPending} opponent={opp?.name} />
       )}
 
-      {/* The IR returns the projection assumes: a cut or a move to IL, never an extra player. */}
-      {mode !== "past" && (
-        <IlPlanNote plan={ilPlan} sims={cutSims} who={mineIsJack ? "you'd" : "they'd"} />
-      )}
-      {mode !== "past" && oppWeekRoster && (
-        <IlPlanNote
-          plan={ilReturnPlan({ roster: oppWeekRoster }, data, sp)}
-          who="they'd"
-          title={`${opp?.name ?? "Opponent"}: IL return plan`}
-        />
+      {mode === "now" && (
+        <IlReadyNotice views={ilPlan.flatMap((r) => returnView(r, cutSims) ?? [])} />
       )}
 
       {/* Minimal mode (lib/cpu-saver.ts): every 5 minutes; pull to refresh anytime. */}
@@ -859,6 +852,26 @@ export default async function WeekPage({
           initial={initialDay}
           benchSlots={data.settings.slotCounts.BE ?? 0}
           irSlots={data.settings.slotCounts.IR ?? 0}
+          ilPlans={
+            // The IL returns the projection assumes: a cut or a move to IL, never an extra player.
+            mode !== "past" && (
+              <>
+                <IlSlotPlans
+                  plan={ilPlan}
+                  sims={cutSims}
+                  who={mineIsJack ? "you'd" : "they'd"}
+                  label={mineIsJack ? undefined : data.me.name}
+                />
+                {oppWeekRoster && (
+                  <IlSlotPlans
+                    plan={ilReturnPlan({ roster: oppWeekRoster }, data, sp)}
+                    who="they'd"
+                    label={opp.name}
+                  />
+                )}
+              </>
+            )
+          }
         />
       )}
 

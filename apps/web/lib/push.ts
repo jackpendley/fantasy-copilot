@@ -80,6 +80,9 @@ export async function sendToAll(
 /** Keys this server instance knows were sent: a rule that keeps firing sends no query. */
 const sentKeys = new Set<string>();
 
+/** Did this instance already send it? (To skip working out an alert that won't go out.) */
+export const alertSent = (key: string) => sentKeys.has(key);
+
 /**
  * Send an alert unless its key was already sent. Returns whether it went out now. Without
  * push keys it does nothing; if every device failed, the key is released so the next check

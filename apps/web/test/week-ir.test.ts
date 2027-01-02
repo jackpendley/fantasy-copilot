@@ -2,8 +2,19 @@ import { describe, expect, it } from "vitest";
 import type { LeagueSettings, ProGame, RosterPlayer } from "@fantasy-copilot/espn";
 import type { InjuryReport } from "@fantasy-copilot/nba-data";
 import { dateForScoringPeriod } from "@/lib/nba/calendar";
-import { cutOptions, describeReturn, ilReturnPlan, rosterPlan } from "@/lib/nba/il-plan";
+import { irReadyAlert } from "@/lib/nba/alerts";
+import {
+  bestCut,
+  cutOptions,
+  cutsToCheck,
+  describeReturn,
+  ilReturnPlan,
+  returnView,
+  rosterPlan,
+  type CutSims,
+} from "@/lib/nba/il-plan";
 import { buildDayBoard } from "@/lib/nba/day";
+import { teamValue, valueContext } from "@/lib/nba/trade";
 import { placesOn, projectTeamWeek } from "@/lib/nba/week";
 
 // IR returns in the Matchup projection (ADR-079). Synthetic league, not real data: four active
@@ -106,6 +117,16 @@ describe("IR returns in the week projection (ADR-079)", () => {
   });
 });
 
+/** The roster's totals with no IR return to plan. */
+const teamValueOf = (players: RosterPlayer[]) => {
+  const v = teamValue(players, valueContext(games, SLOTS, 1, 160, 20));
+  return {
+    starts: [...v.usage.values()].reduce((a, u) => a + u.starts, 0),
+    regular: v.regular,
+    playoffs: v.playoffs,
+  };
+};
+
 describe("an IR player who can already play (ADR-080)", () => {
   // A full active roster; the guard on IR is Day-To-Day, so no longer allowed there.
   const active = [p(1, "C", 30), p(2, "C", 28), p(3, "C", 26), p(4, "PG", 10)];
@@ -174,5 +195,68 @@ describe("an IR player who can already play (ADR-080)", () => {
     // Unprotected, the plan is the cheapest and no one on the list costs less.
     const free = cutOptions(plan[0]!, roster, data, 1);
     expect(free[0]!.planned).toBe(true);
+  });
+
+  describe("the cut it recommends, and its card", () => {
+    const [r] = ilReturnPlan({ roster }, data, 1, undefined, true);
+    const [planned, second, third] = r!.options!;
+    const effect = (d: number, se = 0.001) => ({ title: { d, se }, wins: { d: d * 10, se } });
+    const sims = (...xs: [number, ReturnType<typeof effect>][]): CutSims => ({
+      effects: new Map(xs),
+      outlook: { title: 0.25, wins: 12 },
+    });
+
+    it("is the plan's until the simulation clearly prefers another", () => {
+      expect(bestCut(r!.options!)!.best).toBe(planned);
+      // +0.1 points, within two standard errors of the plan.
+      const close = sims([second!.player.id, effect(0.001)]);
+      expect(bestCut(r!.options!, close.effects)!.best).toBe(planned);
+      expect([...bestCut(r!.options!, close.effects)!.even]).toEqual([second!.player.id]);
+      const clear = sims([third!.player.id, effect(0.01)]);
+      expect(bestCut(r!.options!, clear.effects)!.best).toBe(third);
+    });
+
+    it("breaks a tie by the lineup's points, and says the other is about even", () => {
+      const both = sims([second!.player.id, effect(0.01)], [third!.player.id, effect(0.011)]);
+      const pick = bestCut(r!.options!, both.effects)!;
+      expect(pick.best).toBe(second);
+      expect([...pick.even]).toEqual([third!.player.id]);
+    });
+
+    it("never recommends a Never drop player", () => {
+      const options = r!.options!.map((o) => (o === third ? { ...o, kept: true } : o));
+      const e = sims([third!.player.id, effect(0.05)]);
+      expect(bestCut(options, e.effects)!.best.player.id).toBe(planned!.player.id);
+    });
+
+    it("compares the whole team's totals with leaving him on IL", () => {
+      const v = returnView(r!, sims([third!.player.id, effect(0.01)], [9, effect(-0.03)]))!;
+      expect(v.ready).toBe(true);
+      expect(v.cuts[0]).toMatchObject({ id: third!.player.id, best: true, title: 0.26 });
+      expect(v.planned).toBe(planned!.player.name);
+      expect(v.now.title).toBeCloseTo(0.22);
+      // Without him: the best three of the four others every day.
+      const without = teamValueOf(active);
+      expect(v.now).toMatchObject(without);
+      expect(v.cuts.find((c) => c.id === planned!.player.id)!.regular).toBeGreaterThan(
+        v.now.regular,
+      );
+      // Not simulated: no odds, never a guess.
+      expect(v.cuts.find((c) => c.id === second!.player.id)!.title).toBeNull();
+    });
+
+    it("simulates the other cuts and leaving him on IL, each against the plan", () => {
+      const cuts = cutsToCheck([r!]);
+      expect(cuts.map((c) => c.drop)).toContain(9);
+      expect(cuts.some((c) => c.drop === planned!.player.id)).toBe(false);
+      expect(new Set(cuts.map((c) => c.plan))).toEqual(new Set([planned!.player.id]));
+    });
+
+    it("alerts once a week, with the recommended cut", () => {
+      const v = returnView(r!, sims([third!.player.id, effect(0.01)], [9, effect(-0.03)]))!;
+      const a = irReadyAlert(v, 11);
+      expect(a.key).toBe("ir-ready:11:9");
+      expect(a.body).toContain(`Best cut: ${third!.player.name} (title odds +4.0`);
+    });
   });
 });

@@ -222,13 +222,13 @@ describe("cuts for a player who can come off IR (ADR-080)", () => {
         injured: new Map(),
       },
       [
-        { back: 19, drop: mine[4]!.id },
-        { back: 19, drop: mine[1]!.id },
+        { back: 19, drop: mine[4]!.id, plan: 7 },
+        { back: 19, drop: mine[1]!.id, plan: 7 },
         // Gone from the roster since: skipped.
-        { back: 19, drop: 12345 },
+        { back: 19, drop: 12345, plan: 7 },
       ],
     );
-    expect(moves.map((m) => m.key)).toEqual([`cut:19:${mine[4]!.id}`, `cut:19:${mine[1]!.id}`]);
+    expect(moves.map((m) => m.key)).toEqual([`cut:19:${mine[4]!.id}:7`, `cut:19:${mine[1]!.id}:7`]);
     for (const [i, drop] of [mine[4]!, mine[1]!].entries()) {
       const after = mine.filter((x) => x !== drop).map((x) => ({ ...x, slot: "BE" }));
       const full = buildOutlookInput({
@@ -243,8 +243,35 @@ describe("cuts for a player who can come off IR (ADR-080)", () => {
     }
   });
 
+  it("leave him on IL when he's his own cut: he never plays, and no one is freed", () => {
+    const wire = toWire(buildOutlookInput({ ...args, teams, freeAgents }).input);
+    const [stay] = buildCutMoves(
+      {
+        base: wire,
+        teamId: 1,
+        roster: mine,
+        freeAgents,
+        games,
+        slotCounts: SLOTS,
+        fromDay: 1,
+        regularWeeks: 2,
+        injured: new Map(),
+      },
+      [{ back: 19, drop: 19, plan: 7 }],
+    );
+    const patched = applyMove(wire, 1, stay!);
+    const me = patched.teams.find((t) => t.id === 1)!;
+    expect(me.roster.map((x) => x.id).sort()).toEqual(
+      mine
+        .filter((x) => x.id !== 19)
+        .map((x) => x.id)
+        .sort(),
+    );
+    expect(patched.freeAgents.some((x) => x.id === 19)).toBe(false);
+  });
+
   it("aren't compared with the waiver adds", () => {
-    expect(addOf("cut:19:14")).toBeNull();
+    expect(addOf("cut:19:14:7")).toBeNull();
     expect(addOf("901:14:")).toBe("901");
   });
 });

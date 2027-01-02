@@ -4,6 +4,7 @@
 
 import { isStartingSlot } from "@fantasy-copilot/fantasy-core";
 import type { DayBoard } from "./day";
+import type { ReturnView } from "./il-plan";
 
 export interface Alert {
   key: string;
@@ -71,4 +72,19 @@ export function gamedayAlerts(
     });
   }
   return out;
+}
+
+/** One reminder a week per player who can come off IL (the situation lasts until a cut). */
+export const irReadyKey = (playerId: number, week: number) => `ir-ready:${week}:${playerId}`;
+
+/** A player on Jack's IL can play now, and the full roster needs a cut first. */
+export function irReadyAlert(v: ReturnView, week: number): Alert {
+  const gain =
+    v.cuts[0]?.title != null && v.now.title != null ? 100 * (v.cuts[0].title - v.now.title) : null;
+  return {
+    key: irReadyKey(v.id, week),
+    title: `${v.name} can come off IL`,
+    body: `Best cut: ${v.best}${gain != null && gain >= 0.05 ? ` (title odds +${gain.toFixed(1)} over leaving him there)` : ""}. Make the move before the first tip for him to count today.`,
+    url: "/nba/today#il-return",
+  };
 }

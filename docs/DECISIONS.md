@@ -1296,3 +1296,14 @@
   - **Jan 1 (10,000 paired seasons, against cutting Nembhard):** Wilson +0.0 ±0.4, Reed −0.1 ±0.4, Murray-Boyles −0.4 ±0.4, Duren −0.6 ±0.4, Hartenstein −2.5 ±0.4, Quickley −2.7 ±0.4, Sharpe −2.9 ±0.4. Jarrett Allen +1.5 ±0.4 with 0.25 fewer wins: his team plays twice in week 22 and four times in week 20.
 - **How the cut is chosen (unchanged, ADR-057):** the best legal lineup on every day left, without each player. Positions, schedule clashes and injuries are all in it, and playoff weeks count double.
 - **Tests:** `packages/fantasy-core/test/lineup.test.ts`, `test/week-ir.test.ts` ("an IR player who can already play"), `test/trade.test.ts`, `test/sim-moves.test.ts` ("cuts for a player who can come off IR").
+
+## ADR-082: the IL card recommends by title odds, and sits under the IL slot (2027-01-02)
+
+- **Why (Jan 2):** the IL return plan filled the top of Today, and its numbers were hard to read: the planned cut showed the team's totals, the others showed differences from it. It also named the quick estimate's cut (Wilson) while its own title odds column favored Nembhard (+0.27 ± 0.16 points, 40,000 seasons).
+- **Decision (refines ADR-080):**
+  - **The pick:** the cut with the best simulated title odds, when the simulation can tell it from the planned one (two standard errors). Among cuts it can't separate, the one the lineup loses least with. The plan until then. Never a Never drop player (`bestCut`).
+  - **The numbers:** every cut shows the whole team's title odds, wins, starts, regular-season and playoff points, each with its change from leaving him on IL. "Leave him on IL" is now simulated too (the returning player as his own cut).
+  - **The place:** under the IL slot on Today and Matchup, one line that opens (`IlReturn`). When a move is due, one line at the top of Today, Matchup and Players links to it (`IlReadyNotice`), and a push goes out before the day's first tip, once a week per player (`irReadyAlert`).
+  - A cut's key carries the planned cut it was measured against, so its numbers never show against a different plan.
+- **Not changed:** projections still make the quick estimate's cut until Jack makes a move; the card says so when the two differ. Nothing is written to ESPN.
+- **Tests:** `test/week-ir.test.ts` ("the cut it recommends, and its card"), `test/sim-moves.test.ts`.

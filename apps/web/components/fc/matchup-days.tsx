@@ -4,7 +4,7 @@
 // so switching is instant and the board keeps its size; the URL keeps ?day= for refresh,
 // sharing and the back button.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { fmtPts } from "@/lib/display";
 import type { Trend } from "@/lib/nba/live";
 import { cn } from "@/lib/utils";
@@ -28,11 +28,14 @@ export function MatchupDays({
   initial,
   benchSlots,
   irSlots,
+  ilPlans,
 }: {
   days: MatchupDay[];
   initial: number;
   benchSlots: number;
   irSlots: number;
+  /** Under the IL rows: who comes back, and who goes (the same on every day). */
+  ilPlans?: ReactNode;
 }) {
   const [selected, setSelected] = useState(initial);
   // Same number of bench and IL rows every day (this league's bench is unlimited), so the board
@@ -91,7 +94,7 @@ export function MatchupDays({
       {/* One text scale for the whole week: the other days are laid out invisibly beside the
           one shown, so a long line on any day shrinks every day's text alike. */}
       <FitGroup className="relative">
-        <H2HBoard board={day.board} benchSlots={benchRows} irSlots={irRows} />
+        <H2HBoard board={day.board} benchSlots={benchRows} irSlots={irRows} footer={ilPlans} />
         <div
           inert
           aria-hidden

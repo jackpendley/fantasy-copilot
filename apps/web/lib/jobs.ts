@@ -10,9 +10,17 @@ import { checkNeonUsage } from "./neon-usage";
 import { recordRunners, rollupCpu } from "./perf-history";
 import { alertOnFailure, pruneLogs } from "./job-alerts";
 import { fmtTip } from "./format";
-import { sendAlertOnce } from "./push";
-import { gamedayAlerts } from "./nba/alerts";
-import { scoringPeriodForDate, LAST_SCORING_PERIOD, gameDate } from "./nba/calendar";
+import { alertSent, sendAlertOnce } from "./push";
+import { gamedayAlerts, irReadyAlert, irReadyKey, type Alert } from "./nba/alerts";
+import { absences } from "./nba/availability";
+import {
+  scoringPeriodForDate,
+  LAST_SCORING_PERIOD,
+  gameDate,
+  matchupPeriodOf,
+} from "./nba/calendar";
+import { ilReturnPlan, returnView } from "./nba/il-plan";
+import { loadPrefs } from "./nba/prefs";
 import { loadFreeAgents, loadLeague, nbaSchedule } from "./nba/data";
 import {
   AFTER_LAST_TIP_MS,
@@ -45,7 +53,13 @@ import {
   timelineHeld,
 } from "./nba/matchup-snapshots";
 import { latestOutlook, runOutlook } from "./nba/outlook-run";
-import { closeQuietJobs, enqueueSimJob, ensureWorker, pruneSimJobs } from "./nba/sim-jobs";
+import {
+  closeQuietJobs,
+  cutChecks,
+  enqueueSimJob,
+  ensureWorker,
+  pruneSimJobs,
+} from "./nba/sim-jobs";
 import { refreshMoveChecks, watchedFreeAgents } from "./nba/move-checks";
 import { syncTransactions } from "./nba/move-history";
 import { refreshTradeTargets } from "./nba/trade-view";
@@ -421,7 +435,11 @@ async function gamedayRun(now: Date, m: CpuMeter): Promise<Record<string, unknow
     officialOut: officialOut(date),
     now,
   });
-  const alerts = gamedayAlerts(board, date, now, fmtTip);
+  const alerts = [
+    ...gamedayAlerts(board, date, now, fmtTip),
+    // Before the first tip only: a move after it counts from tomorrow.
+    ...(t < first ? await irReadyAlerts(data, sp).catch(() => []) : []),
+  ];
   let sent = 0;
   for (const a of alerts) {
     // A push failure is logged; it never stops the checks.
@@ -457,6 +475,26 @@ async function gamedayRun(now: Date, m: CpuMeter): Promise<Record<string, unknow
   // Logged only when the run did database work anyway (a log alone would wake Neon).
   if (dbUse.queries > queries) await log("gameday", "ok", JSON.stringify(result));
   return result;
+}
+
+/** Jack's IL players who can play now and need a cut made, one alert a week for each. */
+async function irReadyAlerts(
+  data: Awaited<ReturnType<typeof loadLeague>>,
+  sp: number,
+): Promise<Alert[]> {
+  const { me } = data.ahead;
+  const week = matchupPeriodOf(sp);
+  const out = absences(me.roster, data.injuries, sp);
+  const due = me.roster.some(
+    (p) => p.slot === "IR" && !out.has(p.id) && !alertSent(irReadyKey(p.id, week)),
+  );
+  if (!due) return [];
+  const plan = ilReturnPlan(me, data, sp, (await loadPrefs()).noDrop, true);
+  const sims = await cutChecks(plan, data).catch(() => undefined);
+  return plan
+    .flatMap((r) => returnView(r, sims) ?? [])
+    .filter((v) => v.ready)
+    .map((v) => irReadyAlert(v, week));
 }
 
 /**

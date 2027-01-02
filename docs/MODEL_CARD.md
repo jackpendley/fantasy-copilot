@@ -2569,3 +2569,43 @@ Chosen: C with r = 0. Regular-season points don't count, and week 20 counts as o
 - **With all 11 partners** (the page's own list, after the decision): 6.99 → 10.23. No idea is on both lists.
 - **Tested range:** teams with playoff odds of 93% and up. Below 90%, or without an outlook, the app keeps rule A.
 - **Why regular-season points add so little:** trades change a season's wins only slightly, while the last two weeks decide the title directly. This is the simulator's view: it takes the March and April schedule and today's projections as they stand.
+
+## Pre-registration: pickups and IL-return cuts by the weeks that decide the title (2027-01-02, before any run)
+
+**Question:** trade ideas now count the playoff weeks a team will likely play (ADR-081). Pickups and the cut an IL return needs still count all three playoff weeks double. Does the same rule order them closer to their simulated title odds?
+
+**Already seen:** the live check of one return (Tatum, Jan 2). Cutting Nembhard gains 0.27 ± 0.16 title points over the cut the current rule plans. That return is left out of the test.
+
+**Score for the rest of the season:** S(r, q) = 2 × (r × regular + q × week 20 + week 21 + week 22), points after this week. The current rule is r = 0.5, q = 1. ADR-081 is r = 0, q = 1 − (bye odds ÷ playoff odds).
+
+**Pickups:** score = u × (change in this week's win chance) + wins per point × S.
+
+- **A, the current rule:** u = 1, r = 0.5, q = 1.
+- **B:** u = 1, r = 0.5, q from the odds.
+- **C:** u = 2r, q from the odds, r from {0, 0.05, 0.1, 0.2, 0.3}. This week counts as much as any other regular-season week.
+- **D:** u = 1, q from the odds, r from the same list. This week always counts in full.
+
+**Cuts:** A against the ADR-081 rule as it is. Nothing is tuned.
+
+**Truth:** the change in the team's title odds over 10,000 paired seasons with 10 playoff replays each (`runChunk`, the live setup). One frozen snapshot of the league.
+
+**Pickups tested:** every add the Moves page evaluates, each with its three best drops under A, B, and C with r = 0. Adds are split at random in two halves.
+
+- **Tuning:** 60 random moves for Jack from the first half, and 40 for the team with bye odds nearest 50%.
+- **Held out, different seasons:** 80 random moves for Jack from the second half, and 40 for the team with bye odds nearest 25%.
+- **Choosing:** the highest mean Spearman correlation over the two tuning sets. A rule with more to set is chosen only if it's at least 0.03 better (order of simplicity: B, C, D).
+
+**Cuts tested:** made-up IL returns on real rosters. A random player from the team's best eight is on IL and back in 0, 7 or 21 days; if that leaves the active roster short, one of the ten best free agents fills it. The cuts compared are the four cheapest under each rule. 10 returns for Jack and 8 for the team with bye odds nearest 25%, all held out.
+
+**Pickups ship if, in one held-out evaluation, the chosen rule:**
+
+1. correlates better than A on Jack's moves, with the whole 95% bootstrap interval of the difference above 0;
+2. is not worse than A on the other team's moves (point estimate);
+3. lists better adds: the best 8 held-out adds under it, each with its best drop, gain more title odds on average than A's best 8.
+
+**The cut rule ships if:**
+
+1. the cuts it picks give more title odds on average than A's picks, and the 95% bootstrap interval over returns stays above −0.1 points;
+2. its mean correlation within a return, over all returns, is higher than A's.
+
+**Limits:** the truth is our simulator. The moves are small (most change the title odds by less than 2 points), so single moves are noisy. Made-up returns are synthetic, and are used only for this test.

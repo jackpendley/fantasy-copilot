@@ -2541,3 +2541,31 @@ Weeks 21 and 22 count the same: winning the title takes both.
 3. lists better trades: the search run against the 5 held-out partners, the top 15 under the new ranking gain more title odds on average than the top 15 under A.
 
 **Limits:** the truth is our simulator, not real seasons, so a pass means the quick ranking agrees better with the full check. Projections for March and April are in both. Only the order of trade ideas would change: waiver pickups, cuts and IL returns keep today's rule until tested separately.
+
+### Result (2027-01-01): passes, ships pending Jack's approval
+
+The pre-registration was committed (0b1a8f7) before any run. Harness: `scripts/backtest-trade-rank.ts`.
+
+**Tuning** (Spearman with simulated title odds; other r and k values fell in between):
+
+| Ranking         | Jack  | Team with 51% bye odds | Mean      |
+| --------------- | ----- | ---------------------- | --------- |
+| A, today's rule | 0.306 | 0.294                  | 0.300     |
+| B               | 0.560 | 0.313                  | 0.437     |
+| **C, r = 0**    | 0.899 | 0.618                  | **0.758** |
+| C, r = 0.05     | 0.911 | 0.568                  | 0.739     |
+| D, k = 0.02     | 0.901 | 0.583                  | 0.742     |
+
+Chosen: C with r = 0. Regular-season points don't count, and week 20 counts as often as it's played.
+
+**Held out** (one evaluation):
+
+| Check                                             | A     | New       | Difference            |
+| ------------------------------------------------- | ----- | --------- | --------------------- |
+| 1. Jack's 80 deals, 5 unseen partners             | 0.252 | **0.807** | +0.555 [0.363, 0.759] |
+| 2. The team with 27% bye odds, 40 deals           | 0.772 | **0.854** | +0.082 [0.006, 0.175] |
+| 3. Top 15 listed, mean title odds gained (points) | 6.14  | **9.54**  | +3.40                 |
+
+- **With all 11 partners** (the page's own list, after the decision): 6.99 → 10.23. No idea is on both lists.
+- **Tested range:** teams with playoff odds of 93% and up. Below 90%, or without an outlook, the app keeps rule A.
+- **Why regular-season points add so little:** trades change a season's wins only slightly, while the last two weeks decide the title directly. This is the simulator's view: it takes the March and April schedule and today's projections as they stand.

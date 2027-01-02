@@ -30,7 +30,12 @@
 | Shadow test 2 (#258)   | Logged nothing Dec 10–17.                                                                                                                                                                                                     | **#266:** reads recorded box scores; MODEL_CARD amendment (window starts Dec 17's pregame snapshot).                                                                                  |
 | Minutes trend (Oct 20) | Never applied: needs 8 games.                                                                                                                                                                                                 | **Left as it has run.** Out of sample on this season's 4,399 affected games it adds nothing (squared −0.07 [−0.98, 0.85]). Jack decides: turn it on or retire it.                     |
 
-## Jan 1: healed IR players (ADR-080, branch `ir-legal`)
+## Jan 1: trade ideas ranked by the weeks that decide the title (ADR-081, branch `trade-rank-bye`)
+
+- **The order** now follows weeks 21–22, plus week 20 as often as Jack plays it (bye odds 98%, so about never). Regular-season points are shown but don't rank.
+- **Tested first:** passed its pre-registered held-out check (MODEL_CARD 2027-01-01).
+
+## Jan 1: healed IR players (ADR-080, #281, merged)
 
 - **Fixed:** Today and the Matchup no longer take a healed player off IR onto a full roster. The Matchup's days ahead drop the cut player instead of benching him, and the IL plan note names the cut.
 - **New:** the note compares cuts for Jack's team (starts, regular season, playoffs), with title odds from the worker once its next job has run.
@@ -86,7 +91,8 @@
 
 ## Next tasks
 
-- **After `ir-legal` deploys:** check that the next worker job stores `cut:` results and that the IL plan note shows title odds.
+- **Cut title odds (#281):** check that the IL plan note shows them once an IR player can play (they run only then; Tatum is next).
+- **The double-count rule elsewhere:** test the same week weights for waiver pickups and for IL-return cuts, each pre-registered, before changing either.
 
 0. **Dec 18 morning:** confirm the nightly stored `played` (the context step), that Duren's card shows his ramp, and that the Dec 17 pregame snapshot logged `bench_fppg` / `own_fppg`.
 1. **Jan 15, 2027 (after games on Jan 14):**

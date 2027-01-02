@@ -7,9 +7,10 @@
 //     --import tsx scripts/backtest-trade-rank.ts <step>
 //   snap            freeze the league
 //   draw            draw the tuning and held-out deals
-//   sim <set> i n   simulate shard i of n ("tune", "held" or "list")
+//   sim <set> i n   simulate shard i of n ("tune", "held", "list" or "page")
 //   tune            score the rankings on the tuning deals
 //   list r k        the held-out partners' top 15 under A and under the chosen ranking
+//   page r k        the same with every partner: the page before and after
 //   held r k        the one held-out evaluation (r a constant, or k with "-" for r)
 
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -372,12 +373,12 @@ if (step === "draw") {
       ),
     ),
   ]);
-} else if (step === "list") {
+} else if (step === "list" || step === "page") {
   // The search as it runs on the page, under each rule.
   const top = (rank?: ValueContext["rank"]) =>
     findTradeTargets(
       side(jack),
-      heldPartners.map(side),
+      (step === "page" ? others : heldPartners).map(side),
       { ...v.ctx, rank },
       v.market,
       v.freeAgents,
@@ -385,7 +386,7 @@ if (step === "draw") {
   const rows = [top(), top({ regular: chosen()(jack), round1: qOf(jack) })].map((ideas) =>
     ideas.map((i) => dealOf("list", jack, i.partnerId, i.give, i.get)),
   );
-  writeFileSync(file("list.json"), JSON.stringify(rows.flat()));
+  writeFileSync(file(`${step}.json`), JSON.stringify(rows.flat()));
   console.log(
     "listed",
     rows.map((x) => x.length),

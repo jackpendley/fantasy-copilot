@@ -9,7 +9,7 @@ import { absences } from "./availability";
 import { marketContext } from "./market";
 import { loadPrefs } from "./prefs";
 import { latestOutlook } from "./outlook-run";
-import { teamValue, valueContext, type TeamValue } from "./trade";
+import { teamValue, tradeRank, valueContext, type TeamValue } from "./trade";
 
 export async function loadLeagueView(now = new Date()) {
   const date = gameDate(now);
@@ -36,6 +36,8 @@ export async function loadLeagueView(now = new Date()) {
     data.settings.regularSeasonWeeks,
     injured,
   );
+  // Trade ideas are ranked by the playoff weeks Jack will likely play (ADR-081).
+  ctx.rank = tradeRank(outlook?.results.find((r) => r.teamId === data.me.id));
   const weeksLeft = Math.max(1, data.settings.regularSeasonWeeks - matchupPeriodOf(sp) + 1);
   const odds = new Map((outlook?.results ?? []).map((r) => [r.teamId, r]));
   const values = new Map<number, TeamValue>(
@@ -65,6 +67,8 @@ export async function loadLeagueView(now = new Date()) {
     freeAgents: free,
     injured,
     prefs,
+    /** Jack's odds from the latest outlook. */
+    myOdds: odds.get(data.me.id) ?? null,
     outlookAt: outlook?.run_at ?? null,
   };
 }

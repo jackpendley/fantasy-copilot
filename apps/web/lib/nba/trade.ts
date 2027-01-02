@@ -428,6 +428,23 @@ export interface RankWeights {
   round1: number;
 }
 
+/** Playoff odds the ranking was tested at (93% and up): below this, today's rule stays. */
+const SURE_OF_PLAYOFFS = 0.9;
+
+/**
+ * The trade ranking for a team with these odds (ADR-081, MODEL_CARD 2027-01-01): the semifinal
+ * and final weeks, plus the first playoff week as often as the team has to play it. Regular-season
+ * points don't count: on the deals tested, any weight for them matched the title odds less well.
+ * Undefined (the double-count rule) without odds, or when the playoffs aren't nearly sure. In
+ * steps of 5%, so a new outlook rarely re-runs the search.
+ */
+export function tradeRank(
+  odds?: { bye?: number; playoffs: number } | null,
+): RankWeights | undefined {
+  if (odds?.bye == null || odds.playoffs < SURE_OF_PLAYOFFS) return undefined;
+  return { regular: 0, round1: Math.round(20 * (1 - odds.bye / odds.playoffs)) / 20 };
+}
+
 /** The trade ranking's points, on the scale of `weighted` (the rule without `ctx.rank`). */
 export const rankScore = (
   v: Pick<TeamValue, "regular" | "playoffs" | "round1">,

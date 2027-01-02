@@ -44,6 +44,7 @@ function view(
     injured: new Map(),
     freeAgents: free,
     prefs,
+    ctx: {},
   } as unknown as View;
 }
 
@@ -109,6 +110,9 @@ describe("stored trade targets", () => {
     });
     expect(tradeFingerprint(view(mine, theirs, free, prefs([1], [])))).not.toBe(base);
     expect(tradeFingerprint(view(mine, theirs, free, prefs([], [1])))).not.toBe(base);
+    const ranked = view(mine, theirs, free);
+    ranked.ctx.rank = { regular: 0, round1: 0.05 };
+    expect(tradeFingerprint(ranked)).not.toBe(base);
   });
 });
 

@@ -1,4 +1,4 @@
-# Project status (2027-01-01)
+# Project status (2027-01-02)
 
 ## Where things stand
 
@@ -30,7 +30,13 @@
 | Shadow test 2 (#258)   | Logged nothing Dec 10–17.                                                                                                                                                                                                     | **#266:** reads recorded box scores; MODEL_CARD amendment (window starts Dec 17's pregame snapshot).                                                                                  |
 | Minutes trend (Oct 20) | Never applied: needs 8 games.                                                                                                                                                                                                 | **Left as it has run.** Out of sample on this season's 4,399 affected games it adds nothing (squared −0.07 [−0.98, 0.85]). Jack decides: turn it on or retire it.                     |
 
-## Jan 1: trade ideas ranked by the weeks that decide the title (ADR-081, branch `trade-rank-bye`)
+## Jan 2: the IL card, and bye-aware cuts
+
+- **IL card (ADR-082, #283, merged):** under the IL slot on Today and Matchup, whole-team totals for each cut, and the pick follows title odds. One line at the top, and a push before the first tip, when a move is due.
+- **Jack's IL cuts count the weeks he'll play (ADR-083, branch `playoff-weeks-moves`):** passed its held-out check with a small gain. Waits for Jack's approval.
+- **Pickups:** no week weighting worked in tuning, so the pickup score is unchanged. **Next:** find out why ruled-out adds disagree (the quick score treats a stash as free, the simulation has it costing 1 to 6 title points), then pre-register a new test.
+
+## Jan 1: trade ideas ranked by the weeks that decide the title (ADR-081, #282, merged)
 
 - **The order** now follows weeks 21–22, plus week 20 as often as Jack plays it (bye odds 98%, so about never). Regular-season points are shown but don't rank.
 - **Tested first:** passed its pre-registered held-out check (MODEL_CARD 2027-01-01).

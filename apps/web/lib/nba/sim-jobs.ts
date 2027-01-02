@@ -288,6 +288,7 @@ export function simBuildOf(
     regularWeeks: data.settings.regularSeasonWeeks,
     injured: setup.injured,
     injuries: data.injuries,
+    rank: data.rank,
     teams: data.teams.map((t) => ({ id: t.id, roster: t.roster })),
     ideas: o.ideas,
     asked: o.asked,

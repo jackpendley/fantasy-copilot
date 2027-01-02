@@ -40,7 +40,10 @@ export interface ValueContext {
   outUntil: Map<number, number>;
   /** Also total the points up to and including this day apart (`TeamValue.early`). */
   untilDay?: number;
-  /** How trade ideas are ranked (rankScore); every playoff week double when absent. */
+  /**
+   * What each week counts for Jack, for the trade ranking (rankScore) and the cuts his IL
+   * returns make (teamValue); every playoff week double when absent.
+   */
   rank?: RankWeights;
   /** Per pro team id: its games before `fromDay` (a plain record: the context goes to the worker as JSON). */
   teamGamesBefore?: Record<number, number>;
@@ -162,6 +165,7 @@ export interface Activation {
  * - otherwise the team drops whoever it would miss least, i.e. the fewest lineup points lost
  *   from that day on (the same rule for every team; the returning player is a candidate too,
  *   ADR-080), never one in `keep` (Jack's Never drop list; ADR-060) unless no one else can go.
+ *   Given `keep`, the roster is Jack's: his cuts count the weeks as `ctx.rank` does (ADR-083).
  */
 export function teamValue(
   roster: RosterPlayer[],
@@ -278,15 +282,17 @@ export function teamValue(
       for (const k of starters(mask[d]!, d)) pts[k]! += w * vOn(k, d);
     }
     const lineup = (m: number, d: number) => starters(m, d).reduce((s, k) => s + vOn(k, d), 0);
+    const rank = keep && ctx.rank;
     const cost = (k: number) => {
-      let c = 0;
+      const lost = { regular: 0, playoffs: 0, round1: 0 };
       for (let d = day; d <= ctx.lastDay; d++) {
         const m = mask[d]!;
         if (!(m & (1 << k))) continue;
-        const w = playoffDay(d) ? PLAYOFF_WEIGHT : 1;
-        c += w * (lineup(m, d) - lineup(m & ~(1 << k), d));
+        const x = lineup(m, d) - lineup(m & ~(1 << k), d);
+        lost[playoffDay(d) ? "playoffs" : "regular"] += x;
+        if (matchupPeriodOf(d) === ctx.regularWeeks + 1) lost.round1 += x;
       }
-      return c;
+      return lost;
     };
     // A player who wouldn't start at all costs nothing to lose: that settles it without
     // checking the rest.
@@ -299,14 +305,19 @@ export function teamValue(
       (a, b) => pts[a.k]! - pts[b.k]! || a.v - b.v,
     );
     let drop: (typeof pool)[number] | undefined;
-    let least = Infinity;
+    let least = { regular: 0, playoffs: 0, round1: 0 };
     for (const x of pool) {
-      const c = pts[x.k] ? cost(x.k) : 0;
-      if (c < least || (c === least && drop && x.v < drop.v)) {
+      // Never starts: nothing is lost, and the pool has the weakest of them first.
+      if (!pts[x.k]) {
+        drop = x;
+        break;
+      }
+      const c = cost(x.k);
+      const d = drop ? compareLost(c, least, rank) : -1;
+      if (d < 0 || (d === 0 && x.v < drop!.v)) {
         drop = x;
         least = c;
       }
-      if (least === 0) break;
     }
     if (drop) {
       last[drop.k] = day - 1;
@@ -454,6 +465,18 @@ export const rankScore = (
     ? PLAYOFF_WEIGHT * (rank.regular * v.regular + rank.round1 * v.round1 + v.playoffs - v.round1)
     : weighted(v);
 
+/** Points a cut costs the lineup (or a lineup's totals), by part of the season. */
+type Parts = Pick<TeamValue, "regular" | "playoffs" | "round1">;
+
+/**
+ * Which cut costs Jack less: by the weeks he'll play (ADR-083), then, when those are even, by
+ * the double-count rule, so a cut that only costs regular-season points still isn't free.
+ */
+export function compareLost(a: Parts, b: Parts, rank?: RankWeights): number {
+  const near = (d: number) => (Math.abs(d) < 1e-6 ? 0 : d);
+  return near(rankScore(a, { rank }) - rankScore(b, { rank })) || near(weighted(a) - weighted(b));
+}
+
 /**
  * What each player is worth to his own team's lineup: the weighted starting points it loses
  * without him. A team cuts the player it would miss least, which on a deep roster can be a
@@ -592,7 +615,7 @@ export function evaluateTrade(
   { base, freeAgents = [], market, marginal }: EvalOptions = {},
 ): TradeEval {
   const myKeep = new Set(me.noDrop);
-  const theirKeep = new Set(them.noDrop);
+  const theirKeep = them.noDrop && new Set(them.noDrop);
   const mineBefore = base?.mine ?? teamValue(me.roster, ctx, myKeep);
   const theirsBefore = base?.theirs ?? teamValue(them.roster, ctx, theirKeep);
   const mineMarginal = marginal?.mine ?? "exact";

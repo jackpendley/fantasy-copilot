@@ -79,6 +79,7 @@ function league(meToday: RosterPlayer[], meAhead: RosterPlayer[]) {
     injuries: [],
     lineups: null,
     defense: null,
+    rank: undefined,
     warnings: [],
   };
 }

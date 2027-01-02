@@ -7,7 +7,7 @@ import { LAST_SCORING_PERIOD, matchupPeriodOf } from "./calendar";
 import { perGameProjection } from "./projection";
 import { afterReturn } from "./teammate-return";
 import { factorOn } from "./context-factor";
-import { teamValue, valueContext, type ValueContext } from "./trade";
+import { teamValue, valueContext, type RankWeights, type ValueContext } from "./trade";
 
 /** A daily manager makes ~2.5 lineup moves per day (2025-26: ~400 over the season). */
 const MOVES_PER_ACTIVE_DAY = 2.5;
@@ -132,7 +132,7 @@ export interface OutlookArgs {
   /** Known injuries: first day each player can play again. */
   injured?: Map<number, { outUntil: number }>;
   /** Jack's team and his Never drop list: an IR return on his roster never cuts them. */
-  protect?: { teamId: number; noDrop: ReadonlySet<number> };
+  protect?: { teamId: number; noDrop: ReadonlySet<number>; rank?: RankWeights };
   /**
    * A run during the day starts from tomorrow: today's week banks each team's live points plus
    * the expected rest of today, in place of ESPN's settled totals.
@@ -159,6 +159,8 @@ export function buildOutlookInput(a: OutlookArgs): {
     a.regularWeeks,
     a.injured,
   );
+  // Used for Jack's own cuts only: no other roster is given a Never drop list.
+  ctx.rank = a.protect?.rank;
   const teams: SimTeam[] = a.teams.map((t) => {
     const prev = previous.get(t.id);
     const sameOwner = prev && prev.ownerId && prev.ownerId === t.ownerId ? prev.activity : null;

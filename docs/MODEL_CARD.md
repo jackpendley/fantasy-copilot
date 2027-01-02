@@ -2609,3 +2609,36 @@ Chosen: C with r = 0. Regular-season points don't count, and week 20 counts as o
 2. its mean correlation within a return, over all returns, is higher than A's.
 
 **Limits:** the truth is our simulator. The moves are small (most change the title odds by less than 2 points), so single moves are noisy. Made-up returns are synthetic, and are used only for this test.
+
+### Result (2027-01-02): cuts pass and ship pending Jack's approval; pickups stopped at tuning
+
+The pre-registration was committed (e498fff) before any run. Harness: `scripts/backtest-move-rank.ts`.
+
+**Cuts** (one held-out evaluation, 18 made-up returns):
+
+| Check                                                  | A     | New       | Difference            |
+| ------------------------------------------------------ | ----- | --------- | --------------------- |
+| 1. Title odds of the cut picked (points, new − A)      |       |           | +0.010 [0.000, 0.026] |
+| 2. Mean correlation with title odds, within a return   | 0.089 | **0.333** | +0.244                |
+| Jack's 10 returns: correlation                         | 0.120 | **0.890** | +0.770                |
+| The other team's 8 returns (27% bye odds): correlation | 0.050 | −0.362    | −0.412                |
+
+- **The gain is small.** The two rules pick the same cut in 15 of 18 returns. In the other 3, all Jack's, the new pick is ahead by 0.02 to 0.13 points.
+- **What it fixes is the order:** which cuts sit next to the best one, and so which get simulated.
+- **Jack's returns aren't independent:** the same four or five cuts come up in all ten, so 0.89 says less than ten separate cases would.
+- **The other team is a caution:** its cuts are nearly even (most within 0.3 points), and the same player goes under both rules, but the new order of the rest is worse. The rule is applied to Jack's roster only.
+
+**Pickups: no rule chosen, and the held-out moves were not evaluated.** Tuning (Spearman with simulated title odds):
+
+| Ranking                  | Jack  | Team with 51% bye odds | Mean   |
+| ------------------------ | ----- | ---------------------- | ------ |
+| A, the current rule      | 0.201 | −0.442                 | −0.121 |
+| B                        | 0.216 | −0.428                 | −0.106 |
+| C and D, best (r = 0.05) | 0.353 | −0.464                 | −0.056 |
+
+No rule orders pickups usefully, so picking the least bad would mean nothing. The tuning moves show why:
+
+- **Most are not real moves that day.** Both teams had a player ready to come off IL, so most adds would be cut for him at once: the quick score gives dozens of them the same value, and their simulated effects are noise (under 0.5 points).
+- **Ruled-out adds disagree.** The quick score treats stashing one as free; the simulation has it costing 1 to 6 title points. Which is right has to be settled first.
+
+A new test needs its own pre-registration, and new moves.

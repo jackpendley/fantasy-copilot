@@ -7,7 +7,7 @@ import { LAST_SCORING_PERIOD } from "./calendar";
 import type { Tier } from "./deep-check";
 import type { CutCheck } from "./il-plan";
 import { SIM_FREE_AGENTS, simFreeAgents, simRoster } from "./outlook";
-import { valueContext } from "./trade";
+import { valueContext, type RankWeights, type ValueContext } from "./trade";
 import { absences } from "./availability";
 import {
   shownMoves,
@@ -112,7 +112,14 @@ export interface MoveBuildArgs {
   availableFrom?: Map<number, number>;
   /** Jack's Never drop list: an IR return on his roster never cuts them. */
   noDrop?: ReadonlySet<number>;
+  /** What each week counts for Jack's own cuts (ADR-083). */
+  rank?: RankWeights;
 }
+
+const moveContext = (a: MoveBuildArgs): ValueContext => ({
+  ...valueContext(a.games, a.slotCounts, a.fromDay, LAST_SCORING_PERIOD, a.regularWeeks, a.injured),
+  rank: a.rank,
+});
 
 /**
  * Each option as a WireMove: Jack's roster with it (and whom an IR return would then cut),
@@ -122,14 +129,7 @@ export interface MoveBuildArgs {
  * One that moves a player to IR instead stays immediate, the add out until his day.
  */
 export function buildWireMoves(a: MoveBuildArgs, options: StreamOption[]): WireMove[] {
-  const ctx = valueContext(
-    a.games,
-    a.slotCounts,
-    a.fromDay,
-    LAST_SCORING_PERIOD,
-    a.regularWeeks,
-    a.injured,
-  );
+  const ctx = moveContext(a);
   const pool = simFreeAgents(a.freeAgents, a.injured);
   const inBase = new Set(a.base.freeAgents.map((p) => p.id));
   let current: ReturnType<typeof simRoster> | undefined;
@@ -345,14 +345,7 @@ export function buildTradeMoves(
   a: MoveBuildArgs & { teams: { id: number; roster: RosterPlayer[] }[] },
   ideas: TradeSpec[],
 ): WireMove[] {
-  const ctx = valueContext(
-    a.games,
-    a.slotCounts,
-    a.fromDay,
-    LAST_SCORING_PERIOD,
-    a.regularWeeks,
-    a.injured,
-  );
+  const ctx = moveContext(a);
   const pool = simFreeAgents(a.freeAgents, a.injured);
   const inBase = new Set(a.base.freeAgents.map((p) => p.id));
   const freeById = new Map(a.freeAgents.map((p) => [p.id, p]));
@@ -429,14 +422,7 @@ export const cutKey = (c: CutCheck) => `cut:${c.back}:${c.drop}:${c.plan}`;
  */
 export function buildCutMoves(a: MoveBuildArgs, cuts: CutCheck[]): WireMove[] {
   if (!cuts.length) return [];
-  const ctx = valueContext(
-    a.games,
-    a.slotCounts,
-    a.fromDay,
-    LAST_SCORING_PERIOD,
-    a.regularWeeks,
-    a.injured,
-  );
+  const ctx = moveContext(a);
   const pool = simFreeAgents(a.freeAgents, a.injured);
   const inBase = new Set(a.base.freeAgents.map((p) => p.id));
   return cuts.flatMap((c) => {
@@ -513,6 +499,7 @@ export function buildSimMoves(i: SimBuildInput): {
     regularWeeks: i.regularWeeks,
     injured,
     noDrop: i.waiver.noDrop,
+    rank: i.rank,
   };
   const waiver = buildWireMoves({ ...args, availableFrom }, options);
   const withTeams = { ...args, teams: i.teams };
@@ -558,7 +545,8 @@ export function buildAskedMoves(
     | "injured"
     | "teams"
     | "asked"
-  >,
+    | "rank"
+  > & { waiver?: Pick<WaiverInputs, "noDrop"> },
 ): {
   moves: WireMove[];
   leading: number;
@@ -575,6 +563,9 @@ export function buildAskedMoves(
     fromDay: i.fromDay,
     regularWeeks: i.regularWeeks,
     injured: i.injured,
+    // As the base season plays Jack's IR returns.
+    noDrop: i.waiver?.noDrop,
+    rank: i.rank,
     teams: i.teams,
   };
   const top = buildTradeMoves(withTeams, i.asked?.top ?? []);

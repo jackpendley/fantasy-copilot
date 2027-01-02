@@ -168,14 +168,17 @@ async function readWaiverInputs(now = new Date()) {
     tips,
     lastDay: LAST_SCORING_PERIOD,
     // Rest-of-season lineup fit (positions, schedule, injuries, IL returns).
-    season: valueContext(
-      data.games,
-      data.settings.slotCounts,
-      sp,
-      LAST_SCORING_PERIOD,
-      data.settings.regularSeasonWeeks,
-      absences([...data.ahead.me.roster, ...freeAgents.map((f) => f.player)], data.injuries, sp),
-    ),
+    season: {
+      ...valueContext(
+        data.games,
+        data.settings.slotCounts,
+        sp,
+        LAST_SCORING_PERIOD,
+        data.settings.regularSeasonWeeks,
+        absences([...data.ahead.me.roster, ...freeAgents.map((f) => f.player)], data.injuries, sp),
+      ),
+      rank: data.rank,
+    },
   };
   const addsCap = data.settings.addsPerWeek ?? 3;
   const addsUsed = data.me.activity?.addsByPeriod[view.mp] ?? 0;

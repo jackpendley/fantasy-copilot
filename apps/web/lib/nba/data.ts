@@ -39,6 +39,7 @@ import { withTeammateReturns } from "./teammate-return";
 import { teammateReturnEffects } from "./teammate-return-run";
 import { outUntilFor, withContext } from "./context";
 import { storedContext } from "./context-run";
+import { storedRank } from "./stored-rank";
 import { officialOut } from "./official-report";
 import { withJacksCalls } from "./availability";
 import { loadPrefs } from "./prefs";
@@ -147,13 +148,15 @@ async function readLeague(scoringPeriodId: number, ymd: string) {
     leagueTeamTotal(ymd).catch(() => null),
     teammateReturnEffects(),
     storedContext(),
+    storedRank(Number(process.env.ESPN_TEAM_ID)),
   ]);
   feeds.catch(() => {});
   const [{ raw, teamId }, ahead] = await Promise.all([
     leagueJson(scoringPeriodId),
     rostersAhead(scoringPeriodId),
   ]);
-  const [games, board, injuries, lineups, defense, leagueTotal, returns, context] = await feeds;
+  const [games, board, injuries, lineups, defense, leagueTotal, returns, context, rank] =
+    await feeds;
   // Each game's line carries this season's league-average team total (the projection's
   // game-environment factor divides by it).
   const scoreboard = board.map((g) => ({ ...g, leagueTotal }));
@@ -206,6 +209,8 @@ async function readLeague(scoringPeriodId: number, ymd: string) {
     lineups,
     /** Opponent defense by position (null before the first nightly run). */
     defense,
+    /** What each week counts for Jack's IL cuts (ADR-083). */
+    rank,
     warnings: injuries.error ? [`Injury feed unavailable: ${injuries.error}`] : [],
   };
 }

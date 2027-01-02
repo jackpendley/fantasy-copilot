@@ -198,7 +198,15 @@ const truthOf = (set: string, n: number) => {
     return (100 * s) / seen[k]!;
   });
 };
-const strip = ({ o: _, ...x }: Pick) => x;
+const strip = ({ team, group, win, perPoint, reg, wk20, rest }: Pick) => ({
+  team,
+  group,
+  win,
+  perPoint,
+  reg,
+  wk20,
+  rest,
+});
 /** The held-out half of a team's adds. */
 const split = (rows: Pick[]) => {
   const adds = shuffle(

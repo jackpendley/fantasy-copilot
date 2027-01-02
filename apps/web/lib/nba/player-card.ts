@@ -449,6 +449,7 @@ export async function loadPlayerCard(
     data.settings.regularSeasonWeeks,
     absences(roster, data.injuries, sp),
   );
+  ctx.rank = data.rank;
   // On Jack's roster (or as his add), an IR return never cuts his Never drop players.
   const mine = !owner || owner.id === data.ahead.me.id;
   const value = teamValue(roster, ctx, mine ? prefs.noDrop : undefined);

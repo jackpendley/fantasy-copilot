@@ -5,6 +5,7 @@ import type { RosterPlayer } from "@fantasy-copilot/espn";
 import type { SimPlayer, WireInput, WireMove } from "@fantasy-copilot/fantasy-core";
 import { LAST_SCORING_PERIOD } from "./calendar";
 import type { Tier } from "./deep-check";
+import type { CutCheck } from "./il-plan";
 import { SIM_FREE_AGENTS, simFreeAgents, simRoster } from "./outlook";
 import { valueContext } from "./trade";
 import { absences } from "./availability";
@@ -415,21 +416,18 @@ export function buildTradeMoves(
   return out;
 }
 
-/** A way to make room for an IR return (lib/nba/il-plan.ts cutOptions), by player ids. */
-export interface CutSpec {
-  back: number;
-  drop: number;
-}
-
-/** A cut's key among the moves: who comes off IR, and who goes. */
-export const cutKey = (c: CutSpec) => `cut:${c.back}:${c.drop}`;
+/**
+ * A cut's key among the moves: who comes off IR, who goes, and the planned cut it's measured
+ * against (the numbers mean nothing once the plan changes).
+ */
+export const cutKey = (c: CutCheck) => `cut:${c.back}:${c.drop}:${c.plan}`;
 
 /**
  * Each cut as a WireMove (ADR-080): the player off IR and on the active roster now, the cut one
  * in the free-agent pool. The base season makes the planned cut itself, so each is measured
- * against the plan.
+ * against the plan. A player "cut" for himself stays on IL: no one goes, and he never plays.
  */
-export function buildCutMoves(a: MoveBuildArgs, cuts: CutSpec[]): WireMove[] {
+export function buildCutMoves(a: MoveBuildArgs, cuts: CutCheck[]): WireMove[] {
   if (!cuts.length) return [];
   const ctx = valueContext(
     a.games,
@@ -447,9 +445,8 @@ export function buildCutMoves(a: MoveBuildArgs, cuts: CutSpec[]): WireMove[] {
     const roster = a.roster
       .filter((p) => p !== drop)
       .map((p) => (p.id === c.back ? { ...p, slot: "BE" } : p));
-    const next = [...pool, ...simFreeAgents([drop], a.injured)]
-      .sort((x, y) => y.fppg - x.fppg)
-      .slice(0, SIM_FREE_AGENTS);
+    const freed = c.drop === c.back ? [] : simFreeAgents([drop], a.injured);
+    const next = [...pool, ...freed].sort((x, y) => y.fppg - x.fppg).slice(0, SIM_FREE_AGENTS);
     const nextIds = new Set(next.map((p) => p.id));
     return [
       {
@@ -481,7 +478,7 @@ export interface SimBuildInput extends Omit<MoveBuildArgs, "injured"> {
    */
   asked?: { top: TradeSpec[]; rest: TradeSpec[] };
   /** Cuts to compare for a player who can come off IR now (top tier). */
-  cuts?: CutSpec[];
+  cuts?: CutCheck[];
 }
 
 /**

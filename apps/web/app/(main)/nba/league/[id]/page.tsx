@@ -60,9 +60,10 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
 
       <IlPlanNote
         who={t.mine ? "you'd" : "they'd"}
-        plan={t.value.activations
-          .filter((a) => v.injured.has(a.player.id))
-          .map((a) => ({ ...a, absence: v.injured.get(a.player.id)! }))}
+        plan={t.value.activations.map((a) => ({
+          ...a,
+          absence: v.injured.get(a.player.id) ?? null,
+        }))}
       />
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

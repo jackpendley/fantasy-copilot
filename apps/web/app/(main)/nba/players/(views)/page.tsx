@@ -35,7 +35,7 @@ import { latestOutlook } from "@/lib/nba/outlook-run";
 import { deepView } from "@/lib/nba/move-shown";
 import { pickDrop } from "@/lib/nba/deep-check";
 import { simRosterCheck, workerEnabled } from "@/lib/nba/outlook-refresh";
-import { deepChecksFor, liveJob, settledResults } from "@/lib/nba/sim-jobs";
+import { cutChecks, deepChecksFor, liveJob, settledResults } from "@/lib/nba/sim-jobs";
 import { dbConfigured } from "@/lib/db";
 import { winChanceLabel } from "@/lib/nba/week";
 import { shownMoves, type StreamOption, type WaiverCandidate } from "@/lib/nba/waivers";
@@ -441,6 +441,8 @@ export default async function MovesPage({
   // This week's streams: the adds that raise this week's win chance most (not already above).
   const { streams, moreStreams } = shownNow;
   const streamCard = (o: StreamOption) => card(o, true);
+  const ilPlan = ilReturnPlan(v.data.ahead.me, v.data, v.sp, v.inputs.noDrop, true);
+  const cutSims = await cutChecks(ilPlan, v.data).catch(() => undefined);
   return (
     <>
       {/* At today's first tip moves start counting from tomorrow: re-run the analysis then. */}
@@ -451,7 +453,7 @@ export default async function MovesPage({
         }`}
       </p>
 
-      <IlPlanNote plan={ilReturnPlan(v.data.ahead.me, v.data, v.sp, v.inputs.noDrop)} />
+      <IlPlanNote plan={ilPlan} sims={cutSims} />
 
       {onWaivers.length > 0 && nextClear && (
         <Callout tone="info">

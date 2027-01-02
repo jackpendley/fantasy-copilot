@@ -1276,3 +1276,23 @@
   - `test/week-ir.test.ts`;
   - `test/trade.test.ts` (IR swap cases);
   - `packages/fantasy-core` sim goldens.
+
+## ADR-080: a healed IR player needs a cut before he can play, and the app says which (2027-01-01)
+
+- **Why (Jack, Jan 1):** Quickley was on IR and no longer ruled out (Day-To-Day), with 12 active players and no one else allowed on IR. The Matchup showed him activated with a teammate simply moved to the bench. ESPN needs a cut.
+- **What was wrong:**
+  - **Today's lineup** (`optimizeLineup`) forced a healed player off IR, with no roster limit: 13 active. The same moves went into the lineup that "Apply" sends.
+  - **The days ahead** did cut someone (ADR-079), but silently: the IL plan note listed only players still ruled out, and the board drew the cut player on the bench.
+  - **The returning player himself** was never a candidate to go.
+- **Decision (refines ADR-057 and ADR-079):**
+  - **Today is played with the roster as it stands.** A healed player stays on IR until there is an open spot, or a teammate allowed on IR takes his slot in the same move.
+  - **The week projection counts a return from tomorrow at the earliest** (`placesOn`), with the cut player gone from that day.
+  - **The Matchup's days ahead** show that roster: the cut player isn't on the bench.
+  - **The IL plan note** covers players who can play now, on Today, Matchup, Players and the team pages.
+  - **The returning player is a candidate** for the cut, for every team. Jack's Never drop list still protects him.
+  - **The cut is compared with its alternatives** (`cutOptions`), for Jack's team: the lineup's starts, regular-season points and playoff points without each player. A Never drop player shows only when he'd cost less than the plan.
+- **Title odds of each alternative** come from the worker's season simulation (`cut:` moves in the same job as the Moves checks), for a player who can come off IR now. They show after the next job; they inform the choice and don't change the planned cut.
+  - **Why they matter:** the points rule weighs the three playoff weeks equally, but a team with a first-round bye doesn't need week 20, and the final is week 22.
+  - **Jan 1 (10,000 paired seasons, against cutting Nembhard):** Wilson +0.0 ±0.4, Reed −0.1 ±0.4, Murray-Boyles −0.4 ±0.4, Duren −0.6 ±0.4, Hartenstein −2.5 ±0.4, Quickley −2.7 ±0.4, Sharpe −2.9 ±0.4. Jarrett Allen +1.5 ±0.4 with 0.25 fewer wins: his team plays twice in week 22 and four times in week 20.
+- **How the cut is chosen (unchanged, ADR-057):** the best legal lineup on every day left, without each player. Positions, schedule clashes and injuries are all in it, and playoff weeks count double.
+- **Tests:** `packages/fantasy-core/test/lineup.test.ts`, `test/week-ir.test.ts` ("an IR player who can already play"), `test/trade.test.ts`, `test/sim-moves.test.ts` ("cuts for a player who can come off IR").

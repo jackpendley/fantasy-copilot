@@ -1,4 +1,4 @@
-# Project status (2026-12-17)
+# Project status (2027-01-01)
 
 ## Where things stand
 
@@ -29,6 +29,11 @@
 | Return ramp (ADR-077)  | Backwards. Every Out player got ×0.69 for his first games back (Kuzma, Pritchard, McBride, none missed). Real returns got nothing (Duren ×1.00 after 17 missed). Dec 11's "Duren shows ×0.69" was this bug: he was still Out. | **#269:** the nightly context stores games played from box scores (`ContextPayload.played`). No ramps until tonight's nightly stores it; then as tested. Checked on production cards. |
 | Shadow test 2 (#258)   | Logged nothing Dec 10–17.                                                                                                                                                                                                     | **#266:** reads recorded box scores; MODEL_CARD amendment (window starts Dec 17's pregame snapshot).                                                                                  |
 | Minutes trend (Oct 20) | Never applied: needs 8 games.                                                                                                                                                                                                 | **Left as it has run.** Out of sample on this season's 4,399 affected games it adds nothing (squared −0.07 [−0.98, 0.85]). Jack decides: turn it on or retire it.                     |
+
+## Jan 1: healed IR players (ADR-080, branch `ir-legal`)
+
+- **Fixed:** Today and the Matchup no longer take a healed player off IR onto a full roster. The Matchup's days ahead drop the cut player instead of benching him, and the IL plan note names the cut.
+- **New:** the note compares cuts for Jack's team (starts, regular season, playoffs), with title odds from the worker once its next job has run.
 
 ## Jack's Dec 17 app notes: all merged Dec 17
 
@@ -66,6 +71,7 @@
 - **Dec 10, measure:** squared error decides projection tests; absolute error is reported.
 - **Dec 17, unavailable players:** trade fill-ins skip anyone ruled out for long, but a player out briefly is still considered, valued from his return. Rest-of-season value is availability-aware everywhere (ADR-078).
 - **Dec 17, IR returns:** projections never hold an extra player. A still-Out teammate moves to IR first, else someone is cut (ADR-079).
+- **Jan 1, IR cuts:** choose by the whole lineup (positions, schedule clashes), playoff weeks and title odds, not by points alone (ADR-080).
 - **Dec 17, UI:** highlight Jack's draft rows; trim text and tuck explanations behind ⓘ.
 
 ## Waiting on Jack
@@ -79,6 +85,8 @@
 3. **Plans:** Vercel Pro's $20 for Dec 10 – Jan 9 was charged after the switch to Hobby (invoice JAZ1COAX-0004); Jack asks Vercel Billing for a refund. Neon Launch → Free a few days later, outside game time.
 
 ## Next tasks
+
+- **After `ir-legal` deploys:** check that the next worker job stores `cut:` results and that the IL plan note shows title odds.
 
 0. **Dec 18 morning:** confirm the nightly stored `played` (the context step), that Duren's card shows his ramp, and that the Dec 17 pregame snapshot logged `bench_fppg` / `own_fppg`.
 1. **Jan 15, 2027 (after games on Jan 14):**

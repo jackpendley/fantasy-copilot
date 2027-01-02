@@ -2,6 +2,7 @@ import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { IlPlanNote } from "@/components/fc/il-plan-note";
 import { bestPerGame } from "@/lib/nba/best";
 import { ilReturnPlan } from "@/lib/nba/il-plan";
+import { cutChecks } from "@/lib/nba/sim-jobs";
 import { loadPrefs } from "@/lib/nba/prefs";
 import { ApplyMoves } from "@/components/apply-moves";
 import { Callout, DateNav, PageHeader, SectionTitle } from "@/components/fc/bits";
@@ -97,6 +98,8 @@ export default async function TodayPage({
   );
   // Once games start: points in the slots that count, and the projected final for the day
   // (locked starters' live projection + the best lineup among players still to play).
+  const ilPlan = date === today ? ilReturnPlan(data.ahead.me, data, sp, prefs.noDrop, true) : [];
+  const cutSims = await cutChecks(ilPlan, data).catch(() => undefined);
   const counting = board.rows.filter((r) =>
     r.locked
       ? isStarting(live.get(r.player.id)?.slot ?? r.currentSlot)
@@ -146,7 +149,7 @@ export default async function TodayPage({
       {date === today && (
         <PendingMovesNote mine={pendingMoves(data.me.roster, data.ahead.me.roster)} />
       )}
-      {date === today && <IlPlanNote plan={ilReturnPlan(data.ahead.me, data, sp, prefs.noDrop)} />}
+      <IlPlanNote plan={ilPlan} sims={cutSims} />
 
       {data.warnings.map((w) => (
         <Callout key={w} tone="warning">

@@ -35,9 +35,10 @@ export interface LineupResult {
 const POINT_SCALE = 1000;
 const FORBIDDEN = 1e12;
 
-function allowed(player: LineupPlayer, slot: string): boolean {
+/** `full`: no active spot is free, so a healed player may stay in the IR slot he's in. */
+function allowed(player: LineupPlayer, slot: string, full: boolean): boolean {
   if (player.locked) return slot === player.currentSlot;
-  if (slot === IR) return Boolean(player.irEligible);
+  if (slot === IR) return Boolean(player.irEligible) || (full && player.currentSlot === IR);
   return slotAccepts(slot, player.eligible);
 }
 
@@ -46,17 +47,30 @@ export function optimizeLineup(
   slotCounts: Record<string, number>,
 ): LineupResult {
   // ESPN basketball benches are unlimited (`isBenchUnlimited`): a slot nobody can fill stays
-  // empty and the extra player sits. Roster size is enforced on adds, not on lineups.
+  // empty and the extra player sits. The roster's size still holds: with every active spot
+  // taken, a lineup change alone can't bring a player off IR (that needs a cut), unless a
+  // teammate allowed there takes the slot he frees (ADR-080).
   const slots = [
     ...expandSlots({ ...slotCounts, [BENCH]: 0 }),
     ...Array<string>(players.length).fill(BENCH),
   ];
-  // Pad to a square matrix with phantom players who fit anywhere at no cost.
+  const irCount = slots.filter((s) => s === IR).length;
+  const activeSpots = expandSlots(slotCounts).length - irCount;
+  const over = players.length - activeSpots;
+  // How many IR slots must hold a player for everyone to fit.
+  const mustHold = Math.min(
+    Math.max(0, over),
+    irCount,
+    players.filter((p) => allowed(p, IR, true)).length,
+  );
+  const firstIR = slots.indexOf(IR);
+  // Pad to a square matrix with phantom players who fit anywhere at no cost (but leave the IR
+  // slots that must hold someone).
   const cost = slots.map((_, row) =>
-    slots.map((slot) => {
+    slots.map((slot, col) => {
       const p = players[row];
-      if (!p) return 0;
-      if (!allowed(p, slot)) return FORBIDDEN;
+      if (!p) return slot === IR && col < firstIR + mustHold ? FORBIDDEN : 0;
+      if (!allowed(p, slot, mustHold > 0)) return FORBIDDEN;
       const points = isStartingSlot(slot) ? p.value * POINT_SCALE : 0;
       const move = slot === p.currentSlot ? 0 : 1;
       return move - points;

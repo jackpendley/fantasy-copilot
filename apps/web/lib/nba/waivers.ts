@@ -384,7 +384,7 @@ export function waiverAnalysis(a: WaiverInputs): {
         ? (b.activations.find((x) => x.drop?.id === d.p!.id)?.player.name ?? null)
         : null,
       ilCuts: v.activations.flatMap((x) =>
-        x.drop ? [{ back: x.player.name, drop: x.drop.name }] : [],
+        x.drop && x.drop !== x.player ? [{ back: x.player.name, drop: x.drop.name }] : [],
       ),
       // The IR returns with this move: the week projection follows them (ADR-079).
       plan: v.activations as RosterPlan | null,
